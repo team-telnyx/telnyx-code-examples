@@ -1,0 +1,15 @@
+[project]
+name = "northstar-clinic-webinar"
+version = "1.0.0"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi==0.115.6",
+  "requests==2.32.3",
+  "pydantic-settings==2.7.1",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+# Package metadata is intentionally minimal for the Edge build.
