@@ -71,23 +71,35 @@ The Flask app exposes these as HTTP routes (see [API Reference](#api-reference))
 └──────────────────────────────────────────────┘
 ```
 
-Demo flow (`POST /demo/run`): **create** → **cp in** (`/tmp/process.py`) → **exec** (`python3 /tmp/process.py`) → **cp out** (`/tmp/result.json`) → **pause** → **list**.
+Demo flow (`POST /demo/run`): **create** → **cp in** (`/tmp/process.py`) → **exec** (`python3 /tmp/process.py`) → **cp out** (`/tmp/result.json`) → **pause** → **list** → **exec again** (fails `409 sandbox is not running (paused)`).
 
 ## Environment Variables
 
 | Variable | Type | Example | Required | Description | Where to get it |
 |----------|------|---------|----------|-------------|-----------------|
-| `CLI_TIMEOUT_SECONDS` | `string` | `your_cli_timeout_seconds_here` | **yes** | CLI_TIMEOUT_SECONDS | — |
-| `DEMO_MODE` | `string` | `your_demo_mode_here` | **yes** | DEMO_MODE | — |
-| `FLASK_PORT` | `string` | `your_flask_port_here` | **yes** | FLASK_PORT | — |
-| `MAX_FILE_BYTES` | `string` | `your_max_file_bytes_here` | **yes** | MAX_FILE_BYTES | — |
-| `SANDBOX_IMAGE` | `string` | `your_sandbox_image_here` | **yes** | SANDBOX_IMAGE | — |
-| `TELNYX_API_KEY` | `string` | `your_telnyx_api_key_here` | **yes** | TELNYX_API_KEY | — |
-| `TELNYX_EDGE_BIN` | `string` | `your_telnyx_edge_bin_here` | **yes** | TELNYX_EDGE_BIN | — |
+| `TELNYX_API_KEY` | `string` | `your_telnyx_api_key_here` | **yes** (live mode only) | Telnyx API key — consumed **only** by the `telnyx-edge` CLI, never read by Flask. | [Telnyx API Keys](https://portal.telnyx.com/#/app/api-keys) |
+| `TELNYX_EDGE_BIN` | `string` | `telnyx-edge` | no | Path to the Edge CLI binary (default: resolved on `PATH`). | [Edge CLI release v0.6.0](https://github.com/team-telnyx/edge-compute/releases/tag/v0.6.0) |
+| `SANDBOX_IMAGE` | `string` | `python:3.12-slim` | no | Container image used by `POST /sandboxes` and `/demo/run` when the request omits `image`. | — |
+| `DEMO_MODE` | `string` | `true` | no | `true` = every CLI call is simulated in-memory (safe, free). `false` = shell out to the real `telnyx-edge` CLI. | — |
+| `CLI_TIMEOUT_SECONDS` | `string` | `120` | no | Per-command CLI timeout in seconds. | — |
+| `MAX_FILE_BYTES` | `string` | `1048576` | no | Upload/download size ceiling in bytes (1 MiB). | — |
+| `FLASK_PORT` | `string` | `5000` | no | Port the Flask dev server binds to (`127.0.0.1` only). | — |
+
+> **Agent / CLI access** — drive the same sandbox flow without Flask using the `telnyx-edge` CLI ([Edge Compute sandboxes docs](https://developers.telnyx.com/docs/edge-compute/sandboxes)):
+>
+> ```bash
+> telnyx-edge auth api-key set "$TELNYX_API_KEY"
+> telnyx-edge sandbox-cpu create --image python:3.12-slim --name cpu-demo
+> telnyx-edge sandbox-cpu cp ./process.py sbx-demo-0001:/tmp/process.py
+> telnyx-edge sandbox-cpu exec sbx-demo-0001 -- python3 /tmp/process.py
+> telnyx-edge sandbox-cpu cp sbx-demo-0001:/tmp/result.json ./result.json
+> telnyx-edge sandbox-cpu pause sbx-demo-0001
+> telnyx-edge sandbox-cpu list
+> ```
 
 Notes on the values:
 
-- `DEMO_MODE` defaults to `true`. In demo mode **no real sandbox is provisioned** — every CLI call is answered by an in-process shim that logs the argv it would have run.
+- `DEMO_MODE` defaults to `true`. In demo mode **no real sandbox is provisioned** — every CLI call is answered by a stateful in-process shim: lifecycle is tracked (`create` → `running`, `pause` → `paused`), `exec` while paused fails with the same 409 as live mode, and `cp` round-trips the exact bytes that were uploaded.
 - `SANDBOX_IMAGE` defaults to `python:3.12-slim`.
 - `CLI_TIMEOUT_SECONDS` defaults to `120`; `MAX_FILE_BYTES` defaults to `1048576` (1 MiB).
 - `TELNYX_EDGE_BIN` defaults to `telnyx-edge` (resolved on `PATH`).
@@ -149,7 +161,7 @@ See `GUIDE.md` for the full demo-vs-live walkthrough.
 | `GET` | `/sandboxes/<id>/files?path=<remote>` | query `path` | `200` `{sandbox_id, remote_path, content}` | Download via `cp` |
 | `POST` | `/sandboxes/<id>/pause` | — | `200` `{id, status: "paused"}` | Filesystem is preserved |
 | `POST` | `/sandboxes/<id>/resume` | — | `200` `{id, status: "running"}` | |
-| `POST` | `/demo/run` | — | `200` `{demo_mode, sandbox_id, transcript}` | Full create → cp in → exec → cp out → pause → list transcript |
+| `POST` | `/demo/run` | — | `200` `{demo_mode, sandbox_id, transcript}` | Full create → cp in → exec → cp out → pause → list → exec-after-pause (`409`) transcript |
 
 Error responses:
 

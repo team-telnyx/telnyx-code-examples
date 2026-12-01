@@ -72,7 +72,7 @@ Then edit `.env`. Every variable the app reads is listed below.
 
 This is the most important switch in the sample.
 
-**Demo mode (`DEMO_MODE=true`, the default)** — the `SandboxClient.run()` method short-circuits before it ever touches `subprocess`. It logs the command it *would* have run and returns a deterministic JSON payload from the internal `_demo_output()` helper. Nothing is provisioned, nothing is billed, and the whole flow is reproducible offline. This is what `smoke_test.py` exercises.
+**Demo mode (`DEMO_MODE=true`, the default)** — the `SandboxClient.run()` method short-circuits before it ever touches `subprocess`. It logs the command it *would* have run and answers from an in-memory shim (`_demo_output()`). The shim is **stateful**, not a bag of canned strings: it simulates a single sandbox (`sbx-demo-0001`) with real lifecycle semantics — `create` resets it to `running`, `pause` flips it to `paused`, `exec` while paused fails with the same **409** the live control plane produces, and `cp` round-trips the exact bytes that were uploaded. Nothing is provisioned, nothing is billed, and the whole flow is reproducible offline. This is what `smoke_test.py` exercises.
 
 **Live mode (`DEMO_MODE=false`)** — `SandboxClient.run()` shells out to the real CLI:
 
@@ -99,7 +99,7 @@ The file is deliberately sectioned by feature. Here's the map, in the order the 
 
 1. **Configuration block** — reads `DEMO_MODE`, `TELNYX_EDGE_BIN`, `SANDBOX_IMAGE`, `CLI_TIMEOUT`, `MAX_FILE_BYTES` from the environment via `load_dotenv()`. Also defines the three validation regexes (`SANDBOX_ID_RE`, `NAME_RE`, `IMAGE_RE`, `REMOTE_PATH_RE`) and the `DEMO_SCRIPT` payload.
 2. **Error types** — `ValidationError` (maps to HTTP 400) and `SandboxError` (carries its own status, defaulting to 502).
-3. **`_demo_output()`** — the canned-response generator used only in demo mode.
+3. **`_demo_output()`** — the stateful demo shim (one simulated sandbox with in-memory lifecycle and file state) used only in demo mode.
 4. **`SandboxClient`** — the single choke point for every CLI call. `run()` is the only place `subprocess` appears.
 5. **Parsing and validation helpers** — `_parse()`, `_json_body()`, and the `_validate_*` family.
 6. **Primitive wrappers** — `_create_sandbox()`, `_exec_command()`, `_upload_file()`, `_download_file()`. Each one maps to exactly one CLI subcommand.
@@ -174,22 +174,25 @@ This is the second acceptance criterion: `exec` returns the captured stdout from
 
 then reads the local file back (capped at `MAX_FILE_BYTES`, decoded with `errors="replace"` so binary junk can't crash the handler). If the CLI reported success but no local file appeared, it raises `SandboxError("file transfer produced no local file")` rather than returning an empty string — a silent empty response would be much harder to debug.
 
-The route returns **200** with `{"sandbox_id", "remote_path", "content"}`. Together with Step 2, this is the third acceptance criterion: the file is present in the sandbox filesystem and retrievable locally.
+The route returns **200** with `{"sandbox_id", "remote_path", "content"}`. Together with Step 2, this is the third acceptance criterion: the file is present in the sandbox filesystem and retrievable locally. In demo mode the round-trip is byte-exact — the shim stores what you uploaded and the download returns precisely those bytes; downloading a path that was never written fails with `file transfer produced no local file`, exactly as live mode would.
 
 ### Step 5 — Pause and verify (Lifecycle State)
 
 `POST /sandboxes/<id>/pause` runs `["pause", sandbox_id]` and returns the parsed status. `POST /sandboxes/<id>/resume` does the mirror image.
 
-The interesting part is what happens *after* a pause. In live mode, a subsequent `exec` against a paused sandbox makes the CLI exit non-zero with a message containing "not running", "paused", or "stopped". `SandboxClient.run()` catches that:
+The interesting part is what happens *after* a pause. A subsequent `exec` against a paused sandbox fails with an HTTP **409** in **both** modes:
+
+- **Demo mode (default):** the shim tracks lifecycle state in memory, so `exec` while the simulated sandbox is `paused` raises `SandboxError("sandbox is not running (paused)", status=409)` directly. `POST /demo/run` even walks this step for you — its transcript ends with the 409.
+- **Live mode:** the CLI exits non-zero with a message containing "not running", "paused", or "stopped". `SandboxClient.run()` catches that:
 
 ```python
 if re.search(r"not running|paused|stopped", detail, re.IGNORECASE):
     raise SandboxError("sandbox is not running (paused)", status=409)
 ```
 
-The `SandboxError` handler turns that into an HTTP **409** with `{"error": "sandbox is not running (paused)"}`. That's the fourth acceptance criterion — a clear, actionable error rather than a generic 500.
+The `SandboxError` handler turns that into an HTTP **409** with `{"error": "sandbox is not running (paused)"}`. That's the fourth acceptance criterion — a clear, actionable error rather than a generic 500 — and `test_exec_after_pause_returns_409` in `smoke_test.py` asserts it against the demo shim.
 
-`GET /sandboxes` runs `["list"]` and returns the CLI's sandbox inventory, which is how you confirm the status actually flipped to `paused`.
+`GET /sandboxes` runs `["list"]` and returns the CLI's sandbox inventory, which is how you confirm the status actually flipped to `paused`. The shim reports its *real* state here (not a hard-coded value), so a fresh app lists `running` and it flips to `paused` only after you pause.
 
 ---
 
@@ -203,6 +206,7 @@ This is the one-call version of the whole ticket. It walks the flow in order and
 4. `cp (download)` — pulls `/tmp/result.json` back.
 5. `pause` — flips the lifecycle state.
 6. `list` — confirms the new state.
+7. `exec (after pause)` — proves the sandbox refuses new work: the step records the **409** `sandbox is not running (paused)` error instead of a stale result.
 
 The response includes `demo_mode` so you always know whether you just touched a real sandbox:
 
@@ -266,6 +270,12 @@ curl -s 'http://localhost:5000/sandboxes/sbx-demo-0001/files?path=/tmp/result.js
 # 5. pause, then confirm
 curl -s -X POST http://localhost:5000/sandboxes/sbx-demo-0001/pause
 curl -s http://localhost:5000/sandboxes
+
+# 6. exec while paused fails with 409 — this is the point
+curl -s -X POST http://localhost:5000/sandboxes/sbx-demo-0001/exec \
+  -H 'Content-Type: application/json' \
+  -d '{"command": ["echo", "still-alive"]}'
+# → {"error": "sandbox is not running (paused)"}   (HTTP 409)
 ```
 
 **Verify the sample loads without a live sandbox:**
@@ -274,7 +284,7 @@ curl -s http://localhost:5000/sandboxes
 python smoke_test.py
 ```
 
-The smoke test imports `app`, asserts every route is registered, and drives the full demo flow through Flask's test client — all in demo mode, so it needs no credentials and no network.
+The smoke test imports `app`, asserts every route is registered, and drives the full demo flow through Flask's test client — asserting the `cp` round-trip is byte-exact, the post-pause `exec` returns **409**, and `resume` restores execution. All of it runs in demo mode, so it needs no credentials and no network.
 
 ---
 
@@ -285,7 +295,7 @@ The smoke test imports `app`, asserts every route is registered, and drives the 
 | `create` returns a valid sandbox ID with status `running` | `_create_sandbox()` + `POST /sandboxes` (201) |
 | `exec` returns the expected stdout from the isolated environment | `_exec_command()` + `POST /sandboxes/<id>/exec` |
 | `cp` round-trips a file in and back out | `_upload_file()` / `_download_file()` + the two `/files` routes |
-| `pause` flips status to `paused`; later `exec` fails with a clear error | `POST /sandboxes/<id>/pause`, plus the 409 branch in `SandboxClient.run()` |
+| `pause` flips status to `paused`; later `exec` fails with a clear error | `POST /sandboxes/<id>/pause`, the stateful demo shim (`DEMO_MODE=true`, enforced by `smoke_test.py`), and the 409 branch in `SandboxClient.run()` for live mode |
 
 ---
 

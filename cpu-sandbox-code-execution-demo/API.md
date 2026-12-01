@@ -5,7 +5,7 @@ Typed HTTP contract for the Flask control surface that wraps the `telnyx-edge sa
 - **Base URL (local):** `http://localhost:5000`
 - **Content type:** `application/json` for all request bodies and responses
 - **Auth:** none at the HTTP layer. The CLI authenticates itself via `telnyx-edge auth api-key set <KEY>` (or `TELNYX_API_KEY` in the environment). The Flask app never sees or forwards credentials.
-- **Demo mode:** when `DEMO_MODE=true` (default) the CLI is never invoked; responses are synthesized by `_demo_output()` and match the shapes documented here.
+- **Demo mode:** when `DEMO_MODE=true` (default) the CLI is never invoked; responses are synthesized by a stateful in-process shim (`_demo_output()`) that tracks one simulated sandbox (`sbx-demo-0001`), its lifecycle (`running`/`paused`), and its uploaded files — so the responses match the shapes documented here, including the `409` for exec-while-paused.
 
 ---
 
@@ -144,7 +144,7 @@ curl -s -X POST http://localhost:5000/sandboxes/sbx-demo-0001/exec \
 |---|---|
 | `200` | Command executed; stdout/stderr/exit code returned. |
 | `400` | Invalid `sandbox_id` or `command`. |
-| `409` | Sandbox is paused or stopped — `{"error": "sandbox is not running (paused)"}`. |
+| `409` | Sandbox is paused or stopped — `{"error": "sandbox is not running (paused)"}`. Both live mode (CLI failure mapped to `409`) and demo mode (the shim enforces lifecycle state itself) produce this. |
 | `500` | Unexpected server error. |
 | `502` | CLI missing, timed out, or exited non-zero for another reason. |
 
@@ -322,7 +322,7 @@ curl -s -X POST http://localhost:5000/sandboxes/sbx-demo-0001/resume
 
 ## POST /demo/run
 
-Walk the entire ticket flow in one call: **create → cp (upload) → exec → cp (download) → pause → list**. Uses the built-in `DEMO_SCRIPT` (a small `statistics` computation writing `/tmp/result.json`) and the default image.
+Walk the entire ticket flow in one call: **create → cp (upload) → exec → cp (download) → pause → list → exec (after pause, expect 409)**. Uses the built-in `DEMO_SCRIPT` (a small `statistics` computation writing `/tmp/result.json`) and the default image. The final step proves acceptance criterion 4: after pausing, the sandbox refuses new `exec` work with `409 sandbox is not running (paused)`.
 
 ### Request body
 
@@ -346,7 +346,8 @@ curl -s -X POST http://localhost:5000/demo/run
     { "step": "exec", "command": ["python3", "/tmp/process.py"], "result": { "exit_code": 0, "stdout": "{\"count\": 7, \"mean\": 19.0, \"max\": 30}\n", "stderr": "" } },
     { "step": "cp (download)", "remote_path": "/tmp/result.json", "content": "{\"count\": 7, \"mean\": 19.0, \"max\": 30}\n" },
     { "step": "pause", "result": { "id": "sbx-demo-0001", "status": "paused" } },
-    { "step": "list", "result": { "sandboxes": [ { "id": "sbx-demo-0001", "status": "paused", "image": "python:3.12-slim" } ] } }
+    { "step": "list", "result": { "sandboxes": [ { "id": "sbx-demo-0001", "status": "paused", "image": "python:3.12-slim" } ] } },
+    { "step": "exec (after pause)", "error": "sandbox is not running (paused)", "status_code": 409 }
   ]
 }
 ```

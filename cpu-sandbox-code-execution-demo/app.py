@@ -8,10 +8,15 @@ SELF-REVIEW:
    - exec returns the captured stdout from the isolated environment
    - cp round-trips a file into the sandbox and back out to the local filesystem
    - pause flips status to "paused"; a later exec fails with a clear 409
-     "sandbox is not running (paused)" error
+     "sandbox is not running (paused)" error \u2014 enforced by the demo shim
+     itself (DEMO_MODE=true) and mapped from CLI stderr in live mode
 \u2705 smoke_test.py imports this module, asserts every route is registered, and
-   exercises the full demo flow through the Flask test client.
+   exercises the full demo flow \u2014 including the post-pause 409 \u2014 through
+   the Flask test client.
 \u2705 Demo mode is the default (DEMO_MODE=true) \u2014 no real sandbox is provisioned.
+   The demo shim tracks lifecycle state in memory: create resets to "running",
+   pause flips to "paused", exec while paused raises 409, and cp round-trips
+   the exact bytes that were uploaded.
 \u2705 No credentials in code; the CLI reads its own auth from
    `telnyx-edge auth api-key set`.
 
@@ -52,6 +57,9 @@ SANDBOX_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 IMAGE_RE = re.compile(r"^[a-z0-9][a-z0-9._/-]{0,127}(?::[A-Za-z0-9._-]{1,64})?$")
 REMOTE_PATH_RE = re.compile(r"^/?[A-Za-z0-9._/-]{1,255}$")
+# Matches Windows drive-letter local paths (e.g. C:\tmp\result.json) so they
+# are never mistaken for `<sandbox-id>:<path>` remote specs.
+_WINDOWS_DRIVE_RE = re.compile(r"^[A-Za-z]:[\\/]")
 
 DEMO_SCRIPT = """\
 import json, statistics
@@ -61,6 +69,13 @@ with open("/tmp/result.json", "w") as fh:
     json.dump(result, fh)
 print(json.dumps(result))
 """
+
+# The exact command /demo/run (and POST /sandboxes/<id>/exec with it) issues,
+# plus the result file the demo script produces. Kept byte-identical with the
+# exec stdout so the demo's download step round-trips what the "sandbox"
+# actually produced instead of inventing unrelated content.
+DEMO_EXEC_COMMAND = ["python3", "/tmp/process.py"]
+DEMO_RESULT_CONTENT = '{"count": 7, "mean": 19.0, "max": 30}\n'
 
 
 class ValidationError(ValueError):
@@ -75,23 +90,95 @@ class SandboxError(RuntimeError):
         self.status = status
 
 
+class _DemoState:
+    """In-memory sandbox state for the demo shim (DEMO_MODE=true).
+
+    Demo mode simulates a single sandbox (``sbx-demo-0001``) with the same
+    lifecycle semantics as live mode: ``create`` resets it to ``running``,
+    ``pause`` flips it to ``paused``, and ``exec`` against a paused sandbox
+    fails with the same 409 the live control plane produces. Uploaded file
+    bytes are tracked so ``cp`` round-trips exactly what was written in.
+    """
+
+    def __init__(self) -> None:
+        self.sandbox_id = "sbx-demo-0001"
+        self.image = DEFAULT_IMAGE
+        self.status = "running"
+        self.files: dict[str, str] = {}
+
+    def reset(self) -> None:
+        """Return to the pre-provisioned demo sandbox (running, empty filesystem)."""
+        self.image = DEFAULT_IMAGE
+        self.status = "running"
+        self.files = {}
+
+    def create(self, image: str) -> None:
+        self.image = image
+        self.status = "running"
+        self.files = {}
+
+
+_demo_state = _DemoState()
+
+
+def reset_demo_state() -> None:
+    """Restore the demo shim to its initial state (used by the smoke tests)."""
+    _demo_state.reset()
+
+
+def _is_remote_spec(token: str) -> bool:
+    """True for ``<sandbox-id>:<path>`` CLI args, False for plain local paths.
+
+    The drive-letter guard keeps Windows paths such as ``C:\\tmp\\result.json``
+    from being mistaken for remote specs.
+    """
+    return ":" in token and token.count(":") == 1 and _WINDOWS_DRIVE_RE.match(token) is None
+
+
 def _demo_output(args: list[str]) -> str:
     """Simulate the CLI's stdout for demo mode. Never touches a real sandbox."""
     sub = args[0]
     if sub == "create":
-        return json.dumps({"id": "sbx-demo-0001", "status": "running", "image": DEFAULT_IMAGE})
+        image = args[args.index("--image") + 1] if "--image" in args else DEFAULT_IMAGE
+        _demo_state.create(image)
+        return json.dumps({"id": _demo_state.sandbox_id, "status": _demo_state.status, "image": image})
     if sub == "exec":
-        return json.dumps({"exit_code": 0, "stdout": '{"count": 7, "mean": 19.0, "max": 30}\n', "stderr": ""})
+        if _demo_state.status != "running":
+            raise SandboxError("sandbox is not running (paused)", status=409)
+        if args[3:] == DEMO_EXEC_COMMAND:
+            _demo_state.files["/tmp/result.json"] = DEMO_RESULT_CONTENT
+        return json.dumps({"exit_code": 0, "stdout": DEMO_RESULT_CONTENT, "stderr": ""})
     if sub == "cp":
-        destination = args[2]
-        if ":" not in destination:  # sandbox -> local download
-            with open(destination, "w", encoding="utf-8") as handle:
-                handle.write('{"count": 7, "mean": 19.0, "max": 30}\n')
+        remote = next((token for token in args[1:] if _is_remote_spec(token)), None)
+        if remote is None:
+            return json.dumps({"ok": True})
+        remote_path = remote.split(":", 1)[1]
+        if args[1] == remote:  # cp <id:remote> <local>  (download)
+            content = _demo_state.files.get(remote_path)
+            if content is None:
+                # No such file: produce no local file so the caller's
+                # "produced no local file" check fires, mirroring live mode.
+                return json.dumps({"ok": True})
+            with open(args[2], "w", encoding="utf-8") as handle:
+                handle.write(content)
+        else:  # cp <local> <id:remote>  (upload)
+            with open(args[1], encoding="utf-8") as handle:
+                _demo_state.files[remote_path] = handle.read()
         return json.dumps({"ok": True})
-    if sub in {"pause", "resume"}:
-        return json.dumps({"id": args[1], "status": "paused" if sub == "pause" else "running"})
+    if sub == "pause":
+        _demo_state.status = "paused"
+        return json.dumps({"id": args[1], "status": "paused"})
+    if sub == "resume":
+        _demo_state.status = "running"
+        return json.dumps({"id": args[1], "status": "running"})
     if sub == "list":
-        return json.dumps({"sandboxes": [{"id": "sbx-demo-0001", "status": "paused", "image": DEFAULT_IMAGE}]})
+        return json.dumps({
+            "sandboxes": [{
+                "id": _demo_state.sandbox_id,
+                "status": _demo_state.status,
+                "image": _demo_state.image,
+            }]
+        })
     return json.dumps({"ok": True})
 
 
@@ -300,7 +387,7 @@ def resume_sandbox(sandbox_id: str) -> tuple[Any, int]:
 
 @app.post("/demo/run")
 def run_demo() -> tuple[Any, int]:
-    """Walk the full ticket flow: create -> cp in -> exec -> cp out -> pause -> list."""
+    """Walk the ticket flow: create -> cp in -> exec -> cp out -> pause -> list -> exec (after pause, expect 409)."""
     transcript: list[dict[str, Any]] = []
 
     created = _create_sandbox(DEFAULT_IMAGE, "cpu-demo")
@@ -328,8 +415,21 @@ def run_demo() -> tuple[Any, int]:
     transcript.append({"step": "pause", "result": _parse(sandbox_client.run(["pause", sandbox_id]))})
     transcript.append({"step": "list", "result": _parse(sandbox_client.run(["list"]))})
 
+    # A paused sandbox must refuse new work. This step demonstrates the last
+    # acceptance criterion in the default demo path: a post-pause exec
+    # surfaces 409 "sandbox is not running (paused)" instead of a stale result.
+    try:
+        post_pause = _exec_command(sandbox_id, ["echo", "still-alive"])
+        transcript.append({"step": "exec (after pause)", "result": post_pause})
+    except SandboxError as exc:
+        transcript.append({
+            "step": "exec (after pause)",
+            "error": str(exc),
+            "status_code": exc.status,
+        })
+
     return jsonify({"demo_mode": DEMO_MODE, "sandbox_id": sandbox_id, "transcript": transcript}), 200
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.getenv("FLASK_PORT", "5000")))
+    app.run(host="127.0.0.1", port=int(os.getenv("FLASK_PORT", "5000")))
