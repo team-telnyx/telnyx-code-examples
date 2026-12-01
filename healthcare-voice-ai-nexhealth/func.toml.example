@@ -1,0 +1,12 @@
+[edge_compute]
+# Fill these in after `telnyx-edge new-func` creates your function.
+func_id = "<your-function-id>"
+func_name = "healthcare-voice-ai-nexhealth"
+
+# Optional. This binding documents the deployment pattern only. The current
+# sample still uses its local SQLite repository for demo state.
+[storage.sqldb.DB]
+id = "<your-sqldb-id>"
+
+[env_vars]
+DEMO_DB_PATH = "/tmp/healthcare-voice-ai-nexhealth.sqlite3"
