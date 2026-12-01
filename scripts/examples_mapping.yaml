@@ -1757,6 +1757,12 @@ examples:
     folder: whatsapp-restaurant-reservation-nodejs
 
   - product: sms
+    use_case: whatsapp-grocery-delivery
+    language: nodejs
+    framework: express
+    folder: whatsapp-grocery-delivery-nodejs
+
+  - product: sms
     use_case: white-label-appointment-platform
     language: python
     framework: flask
@@ -1767,6 +1773,12 @@ examples:
     language: python
     framework: flask
     folder: x402-usdc-account-funder-python
+
+  - product: sms
+    use_case: incident-response-desk
+    language: nodejs
+    framework: nextjs
+    folder: signaldesk
 
   - product: voice
     use_case: branded-caller-id-manager
@@ -3349,6 +3361,12 @@ examples:
     framework: node
     folder: setup-email-api-nodejs
 
+  - product: email
+    use_case: batch-send
+    language: nodejs
+    framework: express
+    folder: email-batch-send-nodejs
+
   - product: sms
     use_case: audio-transcribe-summarize-sms
     language: nodejs
@@ -3640,6 +3658,24 @@ examples:
     language: nodejs
     framework: express
     folder: phone-identity-voice-agent-nodejs
+
+  - product: ai
+    use_case: "auto-generated-from-linear"
+    language: typescript
+    framework: edge
+    folder: dispatch-line
+
+  - product: ai
+    use_case: "auto-generated-from-linear"
+    language: typescript
+    framework: edge
+    folder: fluency-lab
+
+  - product: ai
+    use_case: patient-access-hospital-demo
+    language: typescript
+    framework: edge
+    folder: patient-access-hospital-demo
 
   - product: ai
     use_case: acp-agent-fleet
