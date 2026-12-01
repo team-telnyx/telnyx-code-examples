@@ -199,7 +199,7 @@ def verify_folder(folder_path: Path, entry: dict, verbose: bool = False) -> list
             else:
                 instructions_rel = spec.get("instructions", "")
                 if instructions_rel:
-                    if not (folder_path / instructions_rel).exists():
+                    if not (code_path.parent / instructions_rel).exists():
                         errors.append(
                             f"agent.json references missing instructions file: {instructions_rel}"
                         )
