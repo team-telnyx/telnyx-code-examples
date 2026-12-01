@@ -1,0 +1,1977 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TelnyxStore Support · AI Email Agent</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2300E3AA'/%3E%3Cpath d='M8 11h16v10H8z' fill='none' stroke='%23062a20' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M8.5 11.5 16 17l7.5-5.5' fill='none' stroke='%23062a20' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+/* ═══════════════════════════ Design tokens ═══════════════════════════ */
+:root {
+  --font: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+
+  /* Brand */
+  --brand: #00E3AA;
+  --brand-deep: #00B98B;
+  --brand-ink: #04281e;
+  --brand-soft: rgba(0, 227, 170, 0.12);
+  --brand-ring: rgba(0, 185, 139, 0.32);
+
+  /* Status */
+  --new: #3b82f6;        --new-bg: #eff5ff;        --new-bd: #d6e5ff;
+  --proc: #f59e0b;       --proc-bg: #fff7e8;       --proc-bd: #fde4b4;  --proc-ink: #b45309;
+  --done: #10b981;       --done-bg: #ecfbf4;       --done-bd: #c6efdd;  --done-ink: #047857;
+
+  /* Surfaces */
+  --bg: #f5f6f7;
+  --panel: #ffffff;
+  --panel-2: #fafbfb;
+  --hover: #f3f5f6;
+  --border: #e7e9ec;
+  --border-2: #d9dde1;
+  --text: #0d1117;
+  --text-2: #4a5360;
+  --text-3: #8a929c;
+  --text-4: #b3b9c0;
+
+  /* Header */
+  --hdr: #0b1311;
+  --hdr-2: #131d1a;
+  --hdr-border: rgba(255,255,255,0.08);
+  --hdr-text: #e9f1ee;
+  --hdr-text-2: #8fa39c;
+
+  --r-lg: 14px;
+  --r: 10px;
+  --r-sm: 7px;
+  --shadow-1: 0 1px 2px rgba(13,17,23,.04), 0 1px 1px rgba(13,17,23,.02);
+  --shadow-2: 0 1px 2px rgba(13,17,23,.04), 0 4px 14px -4px rgba(13,17,23,.08);
+  --ease: cubic-bezier(.22, 1, .36, 1);
+
+  --hdr-h: 60px;
+  --left-w: 260px;
+  --right-w: 340px;
+}
+
+/* ═══════════════════════════ Base ═══════════════════════════ */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  font-family: var(--font);
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: "cv11", "ss01", "ss03";
+  overflow: hidden;
+}
+button { font: inherit; color: inherit; }
+.mono { font-family: var(--mono); font-size: 12px; letter-spacing: -0.01em; }
+.tnum { font-variant-numeric: tabular-nums; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ═══════════════════════════ App shell ═══════════════════════════ */
+.app {
+  height: 100vh;
+  display: grid;
+  grid-template-rows: var(--hdr-h) minmax(0, 1fr);
+}
+.workspace {
+  display: grid;
+  grid-template-columns: var(--left-w) minmax(0, 1fr) var(--right-w);
+  min-height: 0;
+}
+.panel { min-height: 0; display: flex; flex-direction: column; background: var(--panel); }
+.panel + .panel { border-left: 1px solid var(--border); }
+.scroll { overflow-y: auto; min-height: 0; flex: 1; scrollbar-width: thin; scrollbar-color: var(--border-2) transparent; }
+.scroll::-webkit-scrollbar { width: 10px; }
+.scroll::-webkit-scrollbar-thumb { background: var(--border-2); border-radius: 10px; border: 3px solid var(--panel); }
+
+/* ═══════════════════════════ Header ═══════════════════════════ */
+.header {
+  position: relative;
+  display: flex; align-items: center; gap: 16px;
+  padding: 0 18px 0 16px;
+  background: var(--hdr);
+  color: var(--hdr-text);
+  border-bottom: 1px solid #000;
+}
+.header::after {           /* brand accent bar */
+  content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px;
+  background: linear-gradient(90deg, var(--brand) 0%, var(--brand-deep) 35%, rgba(0,185,139,0) 75%);
+}
+.brand { display: flex; align-items: center; gap: 11px; }
+.logo {
+  width: 30px; height: 30px; border-radius: 8px; flex: none;
+  background: var(--brand); color: var(--brand-ink);
+  display: grid; place-items: center;
+  box-shadow: 0 0 0 1px rgba(255,255,255,.06) inset, 0 6px 18px -6px rgba(0,227,170,.6);
+}
+.logo svg { width: 17px; height: 17px; }
+.brand-name { font-size: 15px; font-weight: 650; letter-spacing: -0.015em; white-space: nowrap; }
+.brand-name span { color: var(--brand); }
+.brand-sub { font-size: 11.5px; color: var(--hdr-text-2); margin-top: -1px; white-space: nowrap; }
+.demo-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 28px; padding: 0 12px; border-radius: 999px;
+  font-size: 11px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase;
+  color: var(--brand); background: rgba(0,227,170,.1); border: 1px solid rgba(0,227,170,.28);
+  white-space: nowrap; cursor: pointer;
+  transition: background .15s, border-color .15s, color .15s, opacity .15s, box-shadow .15s;
+}
+.demo-pill:hover { background: rgba(0,227,170,.18); border-color: rgba(0,227,170,.5); }
+.demo-pill:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--brand-ring); }
+.demo-pill.active { background: rgba(0,227,170,.18); border-color: rgba(0,227,170,.5); }
+.demo-pill:not(.active) { opacity: .5; }
+.demo-pill:not(.active):hover { opacity: .75; }
+.demo-pill i { width: 6px; height: 6px; border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 3px rgba(0,227,170,.18); }
+
+.hdr-spacer { flex: 1; }
+.scenarios { display: flex; align-items: center; gap: 6px; }
+.scenarios-label { font-size: 11.5px; color: var(--hdr-text-2); margin-right: 4px; white-space: nowrap; }
+.sbtn {
+  display: inline-flex; align-items: center; gap: 7px;
+  height: 32px; padding: 0 12px; border-radius: 8px;
+  font-size: 12.5px; font-weight: 550; white-space: nowrap;
+  color: var(--hdr-text); background: var(--hdr-2);
+  border: 1px solid var(--hdr-border);
+  cursor: pointer;
+  transition: background .15s, border-color .15s, color .15s, transform .08s;
+}
+.sbtn:hover { background: #1a2723; border-color: rgba(0,227,170,.35); }
+.sbtn:active { transform: translateY(1px); }
+.sbtn:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(0,227,170,.35); }
+.sbtn .ico { width: 14px; height: 14px; color: var(--brand); flex: none; }
+.sbtn[aria-pressed="true"] { background: rgba(0,227,170,.12); border-color: rgba(0,227,170,.5); color: #fff; }
+.sbtn.reset { background: transparent; color: var(--hdr-text-2); }
+.sbtn.reset .ico { color: currentColor; }
+.sbtn.reset:hover { color: var(--hdr-text); border-color: rgba(255,255,255,.2); background: rgba(255,255,255,.04); }
+.hdr-divider { width: 1px; height: 22px; background: var(--hdr-border); margin: 0 4px; }
+
+/* ═══════════════════════════ Shared atoms ═══════════════════════════ */
+.avatar {
+  --av: #6366f1;
+  width: 34px; height: 34px; flex: none; border-radius: 50%;
+  display: grid; place-items: center;
+  font-size: 12px; font-weight: 650; letter-spacing: .01em; color: #fff;
+  background: var(--av);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.06);
+}
+.avatar.sm { width: 30px; height: 30px; font-size: 11px; }
+.avatar.lg { width: 48px; height: 48px; font-size: 16px; }
+.avatar.agent { background: var(--hdr); color: var(--brand); }
+.avatar.agent svg { width: 16px; height: 16px; }
+
+.badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 20px; padding: 0 8px; border-radius: 999px;
+  font-size: 11px; font-weight: 600; white-space: nowrap; letter-spacing: .005em;
+  border: 1px solid transparent;
+}
+.badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.badge.new  { color: var(--new);      background: var(--new-bg);  border-color: var(--new-bd); }
+.badge.proc { color: var(--proc-ink); background: var(--proc-bg); border-color: var(--proc-bd); }
+.badge.proc::before { background: var(--proc); animation: pulseDot 1.4s ease-in-out infinite; }
+.badge.proc { animation: pulseRing 1.8s ease-out infinite; }
+.badge.done { color: var(--done-ink); background: var(--done-bg); border-color: var(--done-bd); }
+.badge.neutral { color: var(--text-2); background: var(--hover); border-color: var(--border); }
+.badge.neutral::before { background: var(--text-3); }
+@keyframes pulseDot { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .45; transform: scale(.8); } }
+@keyframes pulseRing { 0% { box-shadow: 0 0 0 0 rgba(245,158,11,.35); } 70%, 100% { box-shadow: 0 0 0 5px rgba(245,158,11,0); } }
+
+.icon-btn {
+  width: 30px; height: 30px; border-radius: 8px; flex: none;
+  display: grid; place-items: center; cursor: pointer;
+  color: var(--text-3); background: transparent; border: 1px solid transparent;
+  transition: background .15s, color .15s, border-color .15s;
+}
+.icon-btn:hover { background: var(--hover); color: var(--text); border-color: var(--border); }
+.icon-btn svg { width: 15px; height: 15px; }
+
+.spinner {
+  width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid currentColor; border-right-color: transparent;
+  animation: spin .75s linear infinite; flex: none;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ═══════════════════════════ Left · tickets ═══════════════════════════ */
+.panel-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 16px 16px 12px;
+}
+.panel-title { margin: 0; font-size: 13px; font-weight: 650; letter-spacing: -0.005em; display: flex; align-items: center; gap: 8px; }
+.count {
+  min-width: 20px; height: 18px; padding: 0 6px; border-radius: 999px;
+  display: inline-grid; place-items: center;
+  font-size: 11px; font-weight: 600; color: var(--text-2); background: var(--hover); border: 1px solid var(--border);
+}
+.search {
+  margin: 0 12px 10px; position: relative;
+}
+.search svg { position: absolute; left: 10px; top: 50%; translate: 0 -50%; width: 14px; height: 14px; color: var(--text-3); pointer-events: none; }
+.search input {
+  width: 100%; height: 32px; padding: 0 10px 0 31px;
+  font: inherit; font-size: 12.5px; color: var(--text);
+  background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; outline: none;
+  transition: border-color .15s, box-shadow .15s, background .15s;
+}
+.search input::placeholder { color: var(--text-3); }
+.search input:focus { background: #fff; border-color: var(--brand-deep); box-shadow: 0 0 0 3px var(--brand-ring); }
+.tabs { display: flex; gap: 2px; padding: 0 12px 10px; border-bottom: 1px solid var(--border); }
+.tab {
+  height: 26px; padding: 0 9px; border-radius: 6px; cursor: pointer;
+  font-size: 12px; font-weight: 550; color: var(--text-3);
+  background: transparent; border: 1px solid transparent;
+  transition: color .15s, background .15s;
+}
+.tab:hover { color: var(--text); background: var(--hover); }
+.tab[aria-selected="true"] { color: var(--text); background: var(--hover); border-color: var(--border); }
+.tab .n { color: var(--text-3); margin-left: 3px; font-variant-numeric: tabular-nums; }
+
+.tickets { list-style: none; margin: 0; padding: 6px; display: grid; gap: 2px; }
+.ticket {
+  position: relative;
+  display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 10px;
+  padding: 11px 10px 11px 10px; border-radius: 10px;
+  cursor: pointer; border: 1px solid transparent;
+  transition: background .15s, border-color .15s, box-shadow .15s;
+}
+.ticket:hover { background: var(--hover); }
+.ticket:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--brand-ring); }
+.ticket[aria-selected="true"] {
+  background: #fff;
+  border-color: var(--border);
+  box-shadow: var(--shadow-2);
+}
+.ticket[aria-selected="true"]::before {
+  content: ""; position: absolute; left: -6px; top: 12px; bottom: 12px; width: 3px; border-radius: 0 3px 3px 0;
+  background: var(--brand-deep);
+}
+.ticket.enter { animation: slideIn .5s var(--ease) both; }
+@keyframes slideIn { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
+.t-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.t-name { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.t-time { font-size: 11px; color: var(--text-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.t-subject {
+  font-size: 12.5px; color: var(--text-2); margin-top: 1px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ticket.unread .t-subject { color: var(--text); font-weight: 550; }
+.t-preview {
+  font-size: 12px; color: var(--text-3); margin-top: 1px;
+  display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden;
+}
+.t-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 7px; gap: 8px; }
+.t-id { font-size: 11px; color: var(--text-4); }
+.left-foot {
+  border-top: 1px solid var(--border); padding: 12px 16px;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+  background: var(--panel-2);
+}
+.stat-k { font-size: 11px; color: var(--text-3); }
+.stat-v { font-size: 15px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.stat-v small { font-size: 11px; font-weight: 500; color: var(--done-ink); margin-left: 3px; letter-spacing: 0; }
+
+/* ═══════════════════════════ Center · thread ═══════════════════════════ */
+.center { background: var(--bg); }
+.thread-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
+  padding: 16px 24px 14px;
+  background: var(--panel); border-bottom: 1px solid var(--border);
+}
+.thread-title { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.3; }
+.thread-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-top: 5px; color: var(--text-3); font-size: 12px; }
+.thread-meta .m { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.thread-meta svg { width: 13px; height: 13px; }
+.thread-meta .agent-tag { color: var(--text-2); }
+.thread-meta .agent-tag b { font-weight: 600; color: var(--brand-deep); }
+.thread-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+
+.thread { padding: 22px 24px 28px; display: grid; gap: 14px; align-content: start; max-width: 860px; width: 100%; margin: 0 auto; }
+.day-sep {
+  display: flex; align-items: center; gap: 12px;
+  font-size: 11px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: .06em;
+}
+.day-sep::before, .day-sep::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+
+.mail {
+  position: relative;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1);
+  overflow: hidden;
+}
+.mail::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+  background: var(--accent-bar, var(--new));
+}
+.mail.inbound  { --accent-bar: var(--new); }
+.mail.outbound { --accent-bar: var(--brand-deep); }
+.mail.enter { animation: mailIn .55s var(--ease) both; }
+@keyframes mailIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.mail-head {
+  display: flex; align-items: center; gap: 11px;
+  padding: 14px 18px 0 20px;
+}
+.mail-from { min-width: 0; flex: 1; }
+.mail-from .who { display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap; }
+.mail-from .name { font-weight: 600; font-size: 13.5px; }
+.mail-from .addr { color: var(--text-3); font-size: 12px; }
+.mail-from .to { color: var(--text-3); font-size: 12px; margin-top: 1px; }
+.mail-from .to b { font-weight: 500; color: var(--text-2); }
+.mail-time { display: flex; align-items: center; gap: 8px; color: var(--text-3); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dir {
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 20px; padding: 0 7px; border-radius: 6px;
+  font-size: 10.5px; font-weight: 650; text-transform: uppercase; letter-spacing: .05em;
+}
+.dir svg { width: 11px; height: 11px; }
+.dir.in  { color: var(--new); background: var(--new-bg); }
+.dir.out { color: var(--done-ink); background: var(--brand-soft); }
+.mail-subject { padding: 12px 20px 0; font-size: 14px; font-weight: 600; letter-spacing: -0.01em; }
+.mail-body { padding: 6px 20px 18px; color: var(--text-2); font-size: 13.5px; line-height: 1.65; }
+.mail-body p { margin: 8px 0 0; }
+.mail-body p:first-child { margin-top: 4px; }
+.mail-body .hl { color: var(--text); font-weight: 550; }
+.mail-body ul { margin: 8px 0 0; padding-left: 18px; }
+.mail-body li { margin: 2px 0; }
+.mail-body .sig { color: var(--text-3); }
+.attachments { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 20px 16px; }
+.att {
+  display: flex; align-items: center; gap: 9px;
+  padding: 6px 10px 6px 6px; border-radius: 9px;
+  border: 1px solid var(--border); background: var(--panel-2);
+  font-size: 12px;
+}
+.att .thumb {
+  width: 32px; height: 32px; border-radius: 6px; flex: none;
+  background:
+    radial-gradient(circle at 30% 35%, rgba(255,255,255,.55) 0 18%, transparent 19%),
+    linear-gradient(135deg, #3d4451, #7d8794 60%, #b8bec7);
+}
+.att .nm { font-weight: 550; color: var(--text); }
+.att .sz { color: var(--text-3); font-size: 11px; }
+
+.mail-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 20px; border-top: 1px solid var(--border); background: var(--panel-2);
+  font-size: 12px; color: var(--text-3);
+}
+.mail-foot .state { display: inline-flex; align-items: center; gap: 7px; font-weight: 550; }
+.mail-foot .state.sending { color: var(--brand-deep); }
+.mail-foot .state.sent { color: var(--done-ink); }
+.mail-foot .state svg { width: 14px; height: 14px; }
+.mail-foot .via { display: inline-flex; align-items: center; gap: 6px; }
+.mail.sending .mail-body { position: relative; }
+.mail.sending .mail-body::after {
+  content: ""; display: inline-block; width: 7px; height: 15px; margin-left: 2px; vertical-align: -2px;
+  background: var(--brand-deep); border-radius: 1px; animation: caret 1s steps(1) infinite;
+}
+@keyframes caret { 50% { opacity: 0; } }
+
+.sys-event {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  font-size: 12px; color: var(--text-3);
+  animation: mailIn .5s var(--ease) both;
+}
+.sys-event .chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 11px; border-radius: 999px;
+  background: var(--panel); border: 1px solid var(--border);
+}
+.sys-event svg { width: 13px; height: 13px; color: var(--done); }
+.sys-event b { color: var(--text-2); font-weight: 600; }
+
+.composer {
+  margin: 0 24px 20px; max-width: 812px; width: calc(100% - 48px); align-self: center;
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 10px 10px 14px; border-radius: 12px;
+  background: var(--panel); border: 1px solid var(--border); box-shadow: var(--shadow-2);
+}
+.composer .ai-state { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; color: var(--text-2); font-size: 12.5px; }
+.composer .ai-state .dotlive { width: 8px; height: 8px; border-radius: 50%; background: var(--brand-deep); flex: none; position: relative; }
+.composer .ai-state .dotlive::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--brand); opacity: 0; animation: ping 1.8s var(--ease) infinite; }
+.composer.idle .ai-state .dotlive { background: var(--done); }
+.composer.idle .ai-state .dotlive::after { display: none; }
+@keyframes ping { 0% { transform: scale(.5); opacity: .8; } 100% { transform: scale(1.6); opacity: 0; } }
+.btn {
+  display: inline-flex; align-items: center; gap: 7px;
+  height: 32px; padding: 0 12px; border-radius: 8px; cursor: pointer;
+  font-size: 12.5px; font-weight: 600; white-space: nowrap;
+  color: var(--text); background: var(--panel); border: 1px solid var(--border-2);
+  box-shadow: var(--shadow-1);
+  transition: background .15s, border-color .15s;
+}
+.btn:hover { background: var(--hover); }
+.btn svg { width: 14px; height: 14px; }
+.btn.primary { background: var(--brand); color: var(--brand-ink); border-color: transparent; box-shadow: 0 1px 0 rgba(255,255,255,.4) inset, 0 1px 2px rgba(0,0,0,.08); }
+.btn.primary:hover { background: #12efb6; }
+
+/* ═══════════════════════════ Right · context ═══════════════════════════ */
+.right { background: var(--panel-2); }
+.right .scroll { padding: 14px; display: grid; gap: 10px; align-content: start; }
+.card {
+  background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1);
+}
+.card-h {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 12px 14px 0;
+}
+.card-t { font-size: 11px; font-weight: 650; color: var(--text-3); text-transform: uppercase; letter-spacing: .07em; }
+.card-b { padding: 12px 14px 14px; }
+.card.enter { animation: mailIn .45s var(--ease) both; }
+
+/* Customer */
+.cust { display: flex; align-items: center; gap: 12px; }
+.cust .nm { font-size: 15px; font-weight: 650; letter-spacing: -0.015em; }
+.cust .em { font-size: 12px; color: var(--text-3); }
+.tier {
+  display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; vertical-align: 1px;
+  height: 18px; padding: 0 6px; border-radius: 5px;
+  font-size: 10.5px; font-weight: 650; color: #92400e; background: #fef3c7; border: 1px solid #fde68a;
+}
+.kv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; margin-top: 12px; background: var(--border); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.kv > div { background: var(--panel); padding: 6px 10px; }
+.kv .k { font-size: 10.5px; color: var(--text-3); white-space: nowrap; }
+.kv .v { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Order */
+.order { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; align-items: center; }
+.prod-img {
+  width: 56px; height: 56px; border-radius: 12px; position: relative; overflow: hidden;
+  background: var(--g, linear-gradient(135deg, #00E3AA 0%, #00B98B 45%, #0b3b5c 100%));
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.06);
+}
+.prod-img::before {   /* soft highlight */
+  content: ""; position: absolute; inset: 0;
+  background: radial-gradient(circle at 28% 22%, rgba(255,255,255,.55), transparent 45%);
+}
+.prod-img svg { position: absolute; inset: 0; margin: auto; width: 30px; height: 30px; color: rgba(255,255,255,.92); filter: drop-shadow(0 2px 4px rgba(0,0,0,.18)); }
+.prod-nm { font-weight: 600; font-size: 13.5px; line-height: 1.35; }
+.prod-var { font-size: 12px; color: var(--text-3); }
+.prod-price { font-size: 15px; font-weight: 650; letter-spacing: -0.01em; margin-top: 3px; font-variant-numeric: tabular-nums; }
+.rows { margin-top: 12px; display: grid; gap: 0; border-top: 1px solid var(--border); }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 12.5px; }
+.row:last-child { border-bottom: 0; padding-bottom: 0; }
+.row .k { color: var(--text-3); white-space: nowrap; }
+.row .v { color: var(--text); font-weight: 550; text-align: right; min-width: 0; }
+.status-flip { display: inline-flex; align-items: center; gap: 6px; }
+.status-flip .was { font-size: 11.5px; color: var(--text-4); text-decoration: line-through; font-weight: 500; }
+.status-flip .arrow { color: var(--text-4); font-size: 11px; }
+.status-flip .badge.flip { animation: flipIn .6s var(--ease) both; }
+@keyframes flipIn { 0% { opacity: 0; transform: translateY(4px) scale(.94); } 60% { box-shadow: 0 0 0 5px rgba(16,185,129,.18); } 100% { opacity: 1; transform: none; box-shadow: 0 0 0 0 rgba(16,185,129,0); } }
+.track {
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+  padding: 2px 4px 2px 6px; margin: -2px -4px -2px 0; border-radius: 6px;
+  background: transparent; border: 0;
+}
+.track:hover { background: var(--hover); }
+.track svg { width: 12px; height: 12px; color: var(--text-3); }
+.track .mono { color: var(--text); font-weight: 500; }
+.track.empty .mono { color: var(--text-4); }
+.carrier { font-size: 11px; color: var(--text-3); font-weight: 500; }
+
+/* AI reasoning */
+.ai-card { overflow: hidden; }
+.ai-card .card-h { padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.ai-title { display: flex; align-items: center; gap: 8px; }
+.ai-mark {
+  width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center;
+  background: var(--hdr); color: var(--brand);
+}
+.ai-mark svg { width: 13px; height: 13px; }
+.ai-title .t { font-size: 13px; font-weight: 650; letter-spacing: -0.005em; color: var(--text); }
+.timer {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 24px; padding: 0 9px 0 8px; border-radius: 7px;
+  font-family: var(--mono); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
+  color: var(--text); background: var(--hover); border: 1px solid var(--border);
+}
+.timer .rec { width: 7px; height: 7px; border-radius: 50%; background: var(--proc); animation: pulseDot 1.2s ease-in-out infinite; }
+.timer.done .rec { background: var(--done); animation: none; }
+.timer.idle .rec { background: var(--text-4); animation: none; }
+.timer .lbl { font-family: var(--font); font-weight: 500; font-size: 11px; color: var(--text-3); }
+
+.steps { list-style: none; margin: 0; padding: 14px 14px 4px; }
+.step {
+  position: relative;
+  display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 11px;
+  padding-bottom: 14px;
+}
+.step.enter { animation: stepIn .5s var(--ease) both; }
+@keyframes stepIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.step:not(:last-child)::after {       /* connector */
+  content: ""; position: absolute; left: 10.5px; top: 25px; bottom: 3px; width: 1px;
+  background: var(--border-2);
+}
+.step.done:not(:last-child)::after { background: linear-gradient(var(--done-bd), var(--done-bd)); }
+.s-ico {
+  width: 22px; height: 22px; border-radius: 50%;
+  display: grid; place-items: center; position: relative; z-index: 1;
+  background: var(--panel); border: 1.5px solid var(--border-2); color: var(--text-4);
+}
+.step.done .s-ico { background: var(--done); border-color: var(--done); color: #fff; }
+.step.done .s-ico svg { width: 12px; height: 12px; }
+.step.done.enter .s-ico svg path { stroke-dasharray: 20; stroke-dashoffset: 20; animation: draw .4s .1s var(--ease) forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.step.active .s-ico { border-color: var(--proc-bd); background: var(--proc-bg); color: var(--proc); }
+.step.active .s-ico .spinner { width: 12px; height: 12px; border-width: 1.75px; }
+.s-label { font-size: 13px; font-weight: 600; line-height: 22px; color: var(--text); }
+.step.active .s-label {
+  background: linear-gradient(90deg, var(--text) 0%, var(--text) 40%, #9aa3ad 50%, var(--text) 60%, var(--text) 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: shimmerText 2s linear infinite;
+}
+@keyframes shimmerText { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+.s-detail { font-size: 12px; color: var(--text-3); line-height: 1.45; margin-top: 1px; }
+.s-detail b { color: var(--text-2); font-weight: 550; }
+.s-tool {
+  display: inline-flex; align-items: center; gap: 5px; margin-top: 6px;
+  max-width: 100%; padding: 3px 7px; border-radius: 6px;
+  font-family: var(--mono); font-size: 11px; color: var(--text-2);
+  background: var(--panel-2); border: 1px solid var(--border);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.step.done .s-tool { display: none; }
+.s-tool .fn { color: var(--brand-deep); font-weight: 600; }
+.s-dur { font-family: var(--mono); font-size: 11px; color: var(--text-3); line-height: 22px; font-variant-numeric: tabular-nums; }
+.step.active .s-dur { color: var(--proc-ink); }
+
+.ai-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 10px 14px; border-top: 1px solid var(--border); background: var(--panel-2);
+  font-size: 11.5px; color: var(--text-3);
+}
+.ai-foot .model { display: inline-flex; align-items: center; gap: 6px; }
+.ai-foot .model i { width: 6px; height: 6px; border-radius: 50%; background: var(--brand-deep); }
+.ai-empty { padding: 26px 14px; text-align: center; color: var(--text-3); font-size: 12.5px; }
+
+/* Live mode pill */
+.live-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 28px; padding: 0 12px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 600; letter-spacing: .02em;
+  color: #818cf8; background: rgba(129,140,248,.1); border: 1px solid rgba(129,140,248,.28);
+  white-space: nowrap; cursor: pointer;
+  transition: background .15s, border-color .15s, color .15s, opacity .15s, box-shadow .15s;
+}
+.live-pill:hover:not(:disabled) { background: rgba(129,140,248,.18); border-color: rgba(129,140,248,.5); }
+.live-pill:disabled { opacity: .35; cursor: not-allowed; }
+.live-pill i { width: 6px; height: 6px; border-radius: 50%; background: #818cf8; box-shadow: 0 0 0 3px rgba(129,140,248,.18); }
+.live-pill:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(129,140,248,.35); }
+.live-pill.active { background: rgba(129,140,248,.22); border-color: rgba(129,140,248,.6); }
+.live-pill:not(.active):not(:disabled) { opacity: .5; }
+.live-pill:not(.active):not(:disabled):hover { opacity: .75; }
+
+/* Mode toggle */
+.app.live-mode .scenarios { display: none; }
+.send-email-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 28px; padding: 0 12px; border-radius: 8px; cursor: pointer;
+  font-size: 12px; font-weight: 600; white-space: nowrap;
+  color: #fff; background: #6366f1; border: none;
+  box-shadow: 0 1px 2px rgba(0,0,0,.12);
+  transition: background .15s;
+}
+.send-email-btn:hover { background: #5558e6; }
+.app:not(.live-mode) .send-email-btn { display: none; }
+.empty-state {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; padding: 40px 24px; text-align: center; color: var(--text-3); font-size: 13px;
+  list-style: none;
+}
+.empty-state svg { width: 36px; height: 36px; color: var(--text-4); }
+.empty-state .empty-title { font-size: 14px; font-weight: 600; color: var(--text-2); }
+
+/* Compose modal */
+.modal-overlay {
+  position: fixed; inset: 0; z-index: 100;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(0,0,0,.45); backdrop-filter: blur(4px);
+  animation: fadeIn .2s ease both;
+}
+@keyframes fadeIn { from { opacity: 0; } }
+.compose-modal {
+  width: 480px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px);
+  background: var(--panel); border-radius: 16px; box-shadow: 0 20px 60px -16px rgba(0,0,0,.5);
+  overflow: hidden; animation: modalIn .3s var(--ease) both;
+}
+@keyframes modalIn { from { opacity: 0; transform: translateY(12px) scale(.97); } }
+.compose-modal .modal-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 16px 20px 14px; border-bottom: 1px solid var(--border);
+}
+.compose-modal .modal-head h2 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -0.01em; display: flex; align-items: center; gap: 8px; }
+.compose-modal .modal-head h2 i { width: 6px; height: 6px; border-radius: 50%; background: #818cf8; }
+.compose-modal .modal-body { padding: 16px 20px; display: grid; gap: 12px; }
+.compose-modal label { font-size: 12.5px; font-weight: 600; color: var(--text-2); display: grid; gap: 4px; }
+.compose-modal input, .compose-modal textarea {
+  width: 100%; padding: 8px 10px; font: inherit; font-size: 13px; color: var(--text);
+  background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; outline: none;
+  transition: border-color .15s, box-shadow .15s;
+}
+.compose-modal input:focus, .compose-modal textarea:focus {
+  border-color: #818cf8; box-shadow: 0 0 0 3px rgba(129,140,248,.2);
+}
+.compose-modal textarea { min-height: 110px; resize: vertical; line-height: 1.55; }
+.compose-modal .hint { font-size: 11.5px; color: var(--text-3); line-height: 1.4; }
+.compose-modal .modal-foot {
+  display: flex; align-items: center; justify-content: flex-end; gap: 8px;
+  padding: 12px 20px 16px; border-top: 1px solid var(--border);
+}
+.compose-modal .btn-cancel {
+  height: 32px; padding: 0 14px; border-radius: 8px; cursor: pointer;
+  font-size: 12.5px; font-weight: 600; color: var(--text-2); background: transparent;
+  border: 1px solid var(--border); transition: background .15s;
+}
+.compose-modal .btn-cancel:hover { background: var(--hover); }
+.compose-modal .btn-live {
+  height: 32px; padding: 0 16px; border-radius: 8px; cursor: pointer;
+  font-size: 12.5px; font-weight: 600; color: #fff; background: #6366f1;
+  border: none; box-shadow: 0 1px 2px rgba(0,0,0,.12);
+  display: inline-flex; align-items: center; gap: 6px;
+  transition: background .15s;
+}
+.compose-modal .btn-live:hover { background: #5558e6; }
+.compose-modal .btn-live:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Error step in AI reasoning */
+.step.error .s-ico { background: #fee2e2; border-color: #fca5a5; color: #dc2626; }
+.step.error .s-label { color: #dc2626; }
+.step.error .s-detail { color: #b91c1c; }
+.step.error:not(:last-child)::after { background: #fca5a5; }
+
+/* Toast */
+.toast {
+  position: fixed; left: 50%; bottom: 92px; translate: -50% 0; z-index: 50;
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 14px 9px 10px; border-radius: 10px;
+  background: var(--hdr); color: var(--hdr-text); font-size: 12.5px;
+  box-shadow: 0 14px 40px -12px rgba(0,0,0,.45);
+  animation: toastIn .35s var(--ease) both;
+}
+.toast .ck { width: 20px; height: 20px; border-radius: 50%; background: var(--brand); color: var(--brand-ink); display: grid; place-items: center; }
+.toast .ck svg { width: 12px; height: 12px; }
+.toast.out { animation: toastOut .25s ease forwards; }
+@keyframes toastIn { from { opacity: 0; translate: -50% 10px; } }
+@keyframes toastOut { to { opacity: 0; translate: -50% 10px; } }
+
+/* ═══════════════════════════ Responsive ═══════════════════════════ */
+@media (max-width: 1320px) {
+  .scenarios-label { display: none; }
+  .brand-sub { display: none; }
+}
+@media (max-width: 1180px) {
+  :root { --right-w: 310px; --left-w: 240px; }
+  .sbtn .ico { display: none; }
+  .sbtn { padding: 0 10px; }
+}
+@media (max-width: 980px) {
+  body { overflow: auto; }
+  .app { height: auto; grid-template-rows: auto auto; }
+  .header { flex-wrap: wrap; padding: 10px 14px; gap: 10px; }
+  .hdr-spacer { display: none; }
+  .scenarios { width: 100%; overflow-x: auto; padding-bottom: 2px; }
+  .workspace { grid-template-columns: 1fr; }
+  .panel + .panel { border-left: 0; border-top: 1px solid var(--border); }
+  .left .scroll { max-height: 320px; }
+  .scroll { overflow: visible; }
+  .left .scroll { overflow-y: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
+}
+</style>
+</head>
+<body>
+
+<!-- ─────────────── SVG icon sprite ─────────────── -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-mail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m3.5 7 8.5 6 8.5-6"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5V8z"/><path d="m3 8 9 5 9-5M12 13v8"/></symbol>
+    <symbol id="i-ruler" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.3 8.7 8.7 21.3a1 1 0 0 1-1.4 0l-4.6-4.6a1 1 0 0 1 0-1.4L15.3 2.7a1 1 0 0 1 1.4 0l4.6 4.6a1 1 0 0 1 0 1.4z"/><path d="m7.5 10.5 2 2M10.5 7.5l2 2M13.5 4.5l2 2M4.5 13.5l2 2"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-return" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-check-circle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16 10"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5c.4 3.9 1.7 6.4 3.4 8 1.7 1.6 4.1 2.6 6.1 3-2 .4-4.4 1.4-6.1 3-1.7 1.6-3 4.1-3.4 8-.4-3.9-1.7-6.4-3.4-8-1.7-1.6-4.1-2.6-6.1-3 2-.4 4.4-1.4 6.1-3 1.7-1.6 3-4.1 3.4-8z" transform="translate(0 -2) scale(1 .92)"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="i-in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M17 7 7 17M7 8v9h9"/></symbol>
+    <symbol id="i-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></symbol>
+    <symbol id="i-hash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16"/></symbol>
+    <symbol id="i-hand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-4 0M14 10V4a2 2 0 0 0-4 0v2M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.4l-3.6-3.6a2 2 0 0 1 2.8-2.8L7 15"/></symbol>
+    <symbol id="i-headphones" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></symbol>
+    <symbol id="i-shirt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.4 6.6 16 4a4 4 0 0 1-8 0L3.6 6.6a1 1 0 0 0-.4 1.3l1.3 2.6a1 1 0 0 0 1.3.4L8 10v10a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V10l2.2.9a1 1 0 0 0 1.3-.4l1.3-2.6a1 1 0 0 0-.4-1.3z"/></symbol>
+    <symbol id="i-watch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="3"/><path d="M9 6l.6-3h4.8L15 6M9 18l.6 3h4.8l.6-3M12 10v2l1.5 1"/></symbol>
+    <symbol id="i-shoe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 17h20v1.5a1.5 1.5 0 0 1-1.5 1.5h-17A1.5 1.5 0 0 1 2 18.5zM2 17V8l4 1 3 3 6 1.5c3.5.8 7 1.6 7 3.5"/><path d="M9 12l1.5-2M12 12.8l1.5-2"/></symbol>
+    <symbol id="i-speaker" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="3"/><circle cx="12" cy="14" r="3.5"/><circle cx="12" cy="6.5" r=".8" fill="currentColor"/></symbol>
+  </defs>
+</svg>
+
+<div class="app">
+  <!-- ═══════════════ Header ═══════════════ -->
+  <header class="header">
+    <div class="brand">
+      <div class="logo"><svg><use href="#i-mail"/></svg></div>
+      <div>
+        <div class="brand-name">TelnyxStore <span>Support</span></div>
+        <div class="brand-sub">AI email agent · powered by Telnyx</div>
+      </div>
+    </div>
+    <button class="demo-pill active" id="demoBtn"><i></i>Demo Mode</button>
+    <button class="live-pill" id="liveBtn" disabled><i></i>Live Mode</button>
+    <div class="hdr-spacer"></div>
+    <nav class="scenarios" aria-label="Demo scenarios">
+      <span class="scenarios-label">Trigger scenario</span>
+      <button class="sbtn" data-scenario="damaged" aria-pressed="false"><svg class="ico"><use href="#i-box"/></svg>Damaged Item</button>
+      <button class="sbtn" data-scenario="size" aria-pressed="false"><svg class="ico"><use href="#i-ruler"/></svg>Wrong Size</button>
+      <button class="sbtn" data-scenario="late" aria-pressed="false"><svg class="ico"><use href="#i-clock"/></svg>Late Delivery</button>
+      <button class="sbtn" data-scenario="return" aria-pressed="false"><svg class="ico"><use href="#i-return"/></svg>Return Request</button>
+      <span class="hdr-divider" aria-hidden="true"></span>
+      <button class="sbtn reset" id="resetBtn"><svg class="ico"><use href="#i-reset"/></svg>Reset</button>
+    </nav>
+  </header>
+
+  <div class="workspace">
+    <!-- ═══════════════ Left · ticket list ═══════════════ -->
+    <aside class="panel left" aria-label="Support tickets">
+      <div class="panel-head">
+        <h2 class="panel-title">Inbox <span class="count" id="ticketCount">5</span></h2>
+        <button class="send-email-btn" id="sendEmailBtn">Send Email</button>
+        <button class="icon-btn" aria-label="More"><svg><use href="#i-more"/></svg></button>
+      </div>
+      <label class="search">
+        <span class="sr-only">Search tickets</span>
+        <svg><use href="#i-search"/></svg>
+        <input type="search" id="search" placeholder="Search tickets">
+      </label>
+      <div class="tabs" role="tablist" id="tabs">
+        <button class="tab" role="tab" data-tab="all" aria-selected="true">All<span class="n" data-n="all"></span></button>
+        <button class="tab" role="tab" data-tab="open" aria-selected="false">Open<span class="n" data-n="open"></span></button>
+        <button class="tab" role="tab" data-tab="resolved" aria-selected="false">Resolved<span class="n" data-n="resolved"></span></button>
+      </div>
+      <div class="scroll">
+        <ul class="tickets" id="tickets" role="listbox" aria-label="Tickets"></ul>
+      </div>
+      <div class="left-foot">
+        <div><div class="stat-k">Avg. resolution</div><div class="stat-v" id="statAvg">6.8s</div></div>
+        <div><div class="stat-k">Resolved by AI</div><div class="stat-v" id="statRate">94%<small>↑ 3%</small></div></div>
+      </div>
+    </aside>
+
+    <!-- ═══════════════ Center · thread ═══════════════ -->
+    <main class="panel center" aria-label="Conversation">
+      <div class="thread-head">
+        <div style="min-width:0">
+          <h1 class="thread-title" id="threadTitle"></h1>
+          <div class="thread-meta" id="threadMeta"></div>
+        </div>
+        <div class="thread-actions">
+          <span id="threadBadge"></span>
+          <button class="icon-btn" aria-label="More actions"><svg><use href="#i-more"/></svg></button>
+        </div>
+      </div>
+      <div class="scroll">
+        <div class="thread" id="thread"></div>
+      </div>
+      <div class="composer" id="composer">
+        <div class="ai-state"><span class="dotlive"></span><span id="composerText">AI agent is handling this ticket</span></div>
+        <button class="btn"><svg><use href="#i-hand"/></svg>Take over</button>
+      </div>
+    </main>
+
+    <!-- ═══════════════ Right · context ═══════════════ -->
+    <aside class="panel right" aria-label="Ticket context">
+      <div class="scroll" id="context">
+        <section class="card" id="customerCard" aria-label="Customer"></section>
+        <section class="card" id="orderCard" aria-label="Order"></section>
+        <section class="card ai-card" aria-label="AI reasoning">
+          <div class="card-h">
+            <div class="ai-title"><span class="ai-mark"><svg><use href="#i-spark"/></svg></span><span class="t">AI Reasoning Chain</span></div>
+            <span class="timer" id="timer"><span class="rec"></span><span id="timerVal">0.0s</span></span>
+          </div>
+          <ol class="steps" id="steps"></ol>
+          <div class="ai-foot">
+            <span class="model"><i></i>Support agent · 5 tools</span>
+            <span id="aiFootRight">Telnyx Email API</span>
+          </div>
+        </section>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<!-- Compose modal (Live Mode) -->
+<div class="modal-overlay" id="composeOverlay" style="display:none">
+  <div class="compose-modal">
+    <div class="modal-head">
+      <h2><i></i>Live Mode — Compose Email</h2>
+      <button class="icon-btn" id="composeClose" aria-label="Close">&times;</button>
+    </div>
+    <div class="modal-body">
+      <label>From (customer email)
+        <input type="email" id="composeFrom" placeholder="maria.santos@gmail.com">
+      </label>
+      <label>Subject
+        <input type="text" id="composeSubject" placeholder="Help with my order ORD-7891">
+      </label>
+      <label>Email body
+        <textarea id="composeBody" placeholder="Hi, I need help with my recent order..."></textarea>
+      </label>
+      <div class="hint">AI will respond using Telnyx Inference and send a real email reply via Telnyx Email API.</div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn-cancel" id="composeCancel">Cancel</button>
+      <button class="btn-live" id="composeSend">Send &amp; Process</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  /* ═══════════════════════════ Scenario data ═══════════════════════════
+     In production these come from your backend (ticket + webhook + agent events).
+     Each scenario: customer, order, inbound email, agent steps, outbound reply. */
+  const SUPPORT = "support@telnyxstore.com";
+
+  const SCENARIOS = {
+    damaged: {
+      ticket: "TKT-1042",
+      customer: { name: "Maria Santos", email: "maria.santos@gmail.com", initials: "MS", color: "#6366f1", tier: "Gold", since: "2022", orders: 7, ltv: "$1,284" },
+      subject: "Damaged Order — ORD-7891",
+      preview: "The box arrived completely crushed and the left ear cup is cracked…",
+      inbound: {
+        body: [
+          "Hi there,",
+          "My order <span class=\"hl\">ORD-7891</span> arrived yesterday and the box was completely crushed. When I opened it, the <span class=\"hl\">left ear cup on the headphones is cracked</span> and the headband won't stay extended. They don't power on either.",
+          "I bought these as a gift for my sister's birthday this weekend, so I'm really disappointed. Photos are attached. Can you send a replacement as quickly as possible?",
+          "Thanks,<br>Maria",
+        ],
+        attachments: [{ name: "IMG_2041.jpg", size: "2.4 MB" }, { name: "IMG_2042.jpg", size: "1.9 MB" }],
+      },
+      order: { id: "ORD-7891", product: "Wireless Headphones", variant: "Aurora ANC · Midnight Black", price: "$249.99", icon: "i-headphones",
+               gradient: "linear-gradient(135deg, #00E3AA 0%, #00B98B 40%, #0b3b5c 100%)",
+               status: "Delivered", newStatus: "Replacement Shipped", placed: "Nov 26, 2026", carrier: "UPS Next Day Air", tracking: "1Z 9X4 A72 01 4471 8820" },
+      steps: [
+        { label: "Looking up customer", detail: "Found <b>Maria Santos</b> · Gold tier · 7 orders", tool: ["lookup_customer", "email=maria.santos@…"], dur: 0.6 },
+        { label: "Checking return eligibility", detail: "Delivered 1 day ago · within 30-day window · <b>damage in transit</b>", tool: ["check_eligibility", "order=ORD-7891"], dur: 1.1 },
+        { label: "Initiating replacement", detail: "Replacement <b>ORD-7891-R</b> created · ships UPS Next Day Air", tool: ["create_replacement", "sku=AUR-ANC-BLK"], dur: 1.7, effect: "order" },
+        { label: "Sending response email", detail: "Composing reply · sending via <b>Telnyx Email API</b>", doneDetail: "Delivered to <b>maria.santos@gmail.com</b>", tool: ["send_email", "POST /v2/email_messages"], dur: 1.4, effect: "send" },
+        { label: "Resolving ticket", detail: "Tagged <b>damaged-in-transit</b> · CSAT survey scheduled", tool: ["resolve_ticket", "TKT-1042"], dur: 0.5, effect: "resolve" },
+      ],
+      reply: {
+        subject: "Re: Damaged Order — ORD-7891",
+        body: [
+          "Hi Maria,",
+          "I'm so sorry your headphones arrived damaged — that's not the experience we want for you, especially for a birthday gift.",
+          "I've already shipped a <span class=\"hl\">free replacement</span> via UPS Next Day Air, so it will arrive <span class=\"hl\">before the weekend</span>. Tracking: <span class=\"mono\">1Z 9X4 A72 01 4471 8820</span>.",
+          "There's no need to send the damaged pair back — please recycle it at your convenience.",
+          "Warmly,<br>TelnyxStore Support",
+        ],
+      },
+    },
+
+    size: {
+      ticket: "TKT-1041",
+      customer: { name: "James Chen", email: "j.chen@outlook.com", initials: "JC", color: "#0ea5e9", tier: "Silver", since: "2024", orders: 3, ltv: "$412" },
+      subject: "Wrong size — need a Medium",
+      preview: "I ordered a medium but received a large. Can I swap it?",
+      inbound: {
+        body: [
+          "Hello,",
+          "I ordered the Trail Fleece Jacket in <span class=\"hl\">Medium</span> (ORD-7864) but the package contained a <span class=\"hl\">Large</span>. The tag is still on and it hasn't been worn.",
+          "Could you swap it for the right size? I'd like to wear it on a trip next Friday.",
+          "Best,<br>James",
+        ],
+        attachments: [],
+      },
+      order: { id: "ORD-7864", product: "Trail Fleece Jacket", variant: "Forest Green · Size L (ordered M)", price: "$129.00", icon: "i-shirt",
+               gradient: "linear-gradient(135deg, #34d399 0%, #059669 45%, #064e3b 100%)",
+               status: "Delivered", newStatus: "Exchange Shipped", placed: "Nov 24, 2026", carrier: "FedEx 2Day", tracking: "7712 4490 3318" },
+      steps: [
+        { label: "Looking up customer", detail: "Found <b>James Chen</b> · Silver tier · 3 orders", tool: ["lookup_customer", "email=j.chen@…"], dur: 0.5 },
+        { label: "Checking exchange eligibility", detail: "Unworn · tags on · <b>fulfilment error</b> confirmed", tool: ["check_eligibility", "order=ORD-7864"], dur: 0.9 },
+        { label: "Reserving size Medium", detail: "1 unit held at <b>Reno DC</b> · prepaid return label generated", tool: ["create_exchange", "sku=TFJ-GRN-M"], dur: 1.5, effect: "order" },
+        { label: "Sending response email", detail: "Composing reply · sending via <b>Telnyx Email API</b>", doneDetail: "Delivered to <b>j.chen@outlook.com</b>", tool: ["send_email", "POST /v2/email_messages"], dur: 1.3, effect: "send" },
+        { label: "Resolving ticket", detail: "Tagged <b>wrong-size</b> · warehouse notified", tool: ["resolve_ticket", "TKT-1041"], dur: 0.4, effect: "resolve" },
+      ],
+      reply: {
+        subject: "Re: Wrong size — need a Medium",
+        body: [
+          "Hi James,",
+          "Sorry about the mix-up — that one's on us. A <span class=\"hl\">Medium is on its way</span> via FedEx 2Day and will arrive well before your trip.",
+          "A prepaid return label for the Large is attached. Just drop it at any FedEx location within 30 days.",
+          "Cheers,<br>TelnyxStore Support",
+        ],
+      },
+    },
+
+    late: {
+      ticket: "TKT-1038",
+      customer: { name: "Priya Patel", email: "priya.patel@icloud.com", initials: "PP", color: "#ec4899", tier: "Gold", since: "2021", orders: 12, ltv: "$2,190" },
+      subject: "Where is my order? ORD-7802",
+      preview: "It was supposed to arrive Monday and tracking hasn't moved…",
+      inbound: {
+        body: [
+          "Hi,",
+          "My smartwatch order <span class=\"hl\">ORD-7802</span> was supposed to arrive on Monday, but tracking hasn't updated in <span class=\"hl\">three days</span>. Is it lost?",
+          "Priya",
+        ],
+        attachments: [],
+      },
+      order: { id: "ORD-7802", product: "Pulse Smartwatch S2", variant: "Rose Gold · 41 mm", price: "$329.00", icon: "i-watch",
+               gradient: "linear-gradient(135deg, #f9a8d4 0%, #ec4899 45%, #6b21a8 100%)",
+               status: "Delayed", newStatus: "Out for Delivery", placed: "Nov 21, 2026", carrier: "USPS Priority", tracking: "9400 1118 9922 3301 8842 17" },
+      steps: [
+        { label: "Looking up customer", detail: "Found <b>Priya Patel</b> · Gold tier · 12 orders", tool: ["lookup_customer", "email=priya.patel@…"], dur: 0.5 },
+        { label: "Checking carrier status", detail: "Scan gap at <b>Denver hub</b> · rescanned this morning", tool: ["track_shipment", "carrier=usps"], dur: 1.4 },
+        { label: "Applying delay credit", detail: "<b>$25 store credit</b> issued · shipping refunded", tool: ["issue_credit", "amount=25.00"], dur: 0.8, effect: "order" },
+        { label: "Sending response email", detail: "Composing reply · sending via <b>Telnyx Email API</b>", doneDetail: "Delivered to <b>priya.patel@icloud.com</b>", tool: ["send_email", "POST /v2/email_messages"], dur: 1.2, effect: "send" },
+        { label: "Resolving ticket", detail: "Tagged <b>carrier-delay</b> · follow-up in 24h", tool: ["resolve_ticket", "TKT-1038"], dur: 0.4, effect: "resolve" },
+      ],
+      reply: {
+        subject: "Re: Where is my order? ORD-7802",
+        body: [
+          "Hi Priya,",
+          "Good news — your watch isn't lost. It was stuck at a USPS hub and is now <span class=\"hl\">out for delivery today</span>.",
+          "For the trouble, I've added a <span class=\"hl\">$25 store credit</span> to your account and refunded shipping.",
+          "Best,<br>TelnyxStore Support",
+        ],
+      },
+    },
+
+    return: {
+      ticket: "TKT-1035",
+      customer: { name: "Lukas Weber", email: "lukas.weber@gmx.de", initials: "LW", color: "#f97316", tier: "Member", since: "2025", orders: 2, ltv: "$318" },
+      subject: "Return request — running shoes",
+      preview: "They're a bit too narrow for me. How do I return them?",
+      inbound: {
+        body: [
+          "Hello,",
+          "I'd like to <span class=\"hl\">return the Stride Runner shoes</span> from ORD-7790. They're comfortable but a bit too narrow. I've only tried them on indoors.",
+          "Danke,<br>Lukas",
+        ],
+        attachments: [],
+      },
+      order: { id: "ORD-7790", product: "Stride Runner 4", variant: "Graphite · EU 44", price: "$159.00", icon: "i-shoe",
+               gradient: "linear-gradient(135deg, #fdba74 0%, #f97316 45%, #7c2d12 100%)",
+               status: "Delivered", newStatus: "Return Approved", placed: "Nov 18, 2026", carrier: "DHL Return", tracking: "JJD 0149 9021 7734" },
+      steps: [
+        { label: "Looking up customer", detail: "Found <b>Lukas Weber</b> · 2 orders", tool: ["lookup_customer", "email=lukas.weber@…"], dur: 0.5 },
+        { label: "Checking return eligibility", detail: "Delivered 9 days ago · <b>unworn</b> · eligible", tool: ["check_eligibility", "order=ORD-7790"], dur: 0.9 },
+        { label: "Creating return label", detail: "DHL label generated · <b>$159.00</b> refund on receipt", tool: ["create_return", "order=ORD-7790"], dur: 1.1, effect: "order" },
+        { label: "Sending response email", detail: "Composing reply · sending via <b>Telnyx Email API</b>", doneDetail: "Delivered to <b>lukas.weber@gmx.de</b>", tool: ["send_email", "POST /v2/email_messages"], dur: 1.2, effect: "send" },
+        { label: "Resolving ticket", detail: "Tagged <b>return-fit</b> · refund queued", tool: ["resolve_ticket", "TKT-1035"], dur: 0.4, effect: "resolve" },
+      ],
+      reply: {
+        subject: "Re: Return request — running shoes",
+        body: [
+          "Hi Lukas,",
+          "No problem at all. Your <span class=\"hl\">prepaid DHL return label</span> is attached — just pack the shoes in their box and drop them at any DHL point.",
+          "We'll refund <span class=\"hl\">$159.00</span> to your original payment method as soon as they arrive. Want to try the Wide fit instead? Just reply to this email.",
+          "Best,<br>TelnyxStore Support",
+        ],
+      },
+    },
+
+    promo: {
+      ticket: "TKT-1031",
+      customer: { name: "Noah Kim", email: "noah.kim@proton.me", initials: "NK", color: "#14b8a6", tier: "Member", since: "2026", orders: 1, ltv: "$89" },
+      subject: "Promo code didn't apply",
+      preview: "I used WELCOME15 at checkout but wasn't charged the discount.",
+      inbound: {
+        body: [
+          "Hi,",
+          "I used the code <span class=\"hl\">WELCOME15</span> at checkout for ORD-7781 but I was charged the full price. Can you fix this?",
+          "Noah",
+        ],
+        attachments: [],
+      },
+      order: { id: "ORD-7781", product: "Echo Mini Speaker", variant: "Sand · Bluetooth 5.3", price: "$89.00", icon: "i-speaker",
+               gradient: "linear-gradient(135deg, #99f6e4 0%, #14b8a6 45%, #134e4a 100%)",
+               status: "Shipped", newStatus: "Refunded $13.35", placed: "Nov 17, 2026", carrier: "UPS Ground", tracking: "1Z 44R 0E9 03 1123 5509" },
+      steps: [
+        { label: "Looking up customer", detail: "Found <b>Noah Kim</b> · first order", tool: ["lookup_customer", "email=noah.kim@…"], dur: 0.4 },
+        { label: "Validating promo code", detail: "<b>WELCOME15</b> valid · not applied due to cart error", tool: ["check_promo", "code=WELCOME15"], dur: 0.7 },
+        { label: "Issuing partial refund", detail: "<b>$13.35</b> refunded to Visa ··4242", tool: ["refund", "amount=13.35"], dur: 1.0, effect: "order" },
+        { label: "Sending response email", detail: "Composing reply · sending via <b>Telnyx Email API</b>", doneDetail: "Delivered to <b>noah.kim@proton.me</b>", tool: ["send_email", "POST /v2/email_messages"], dur: 1.1, effect: "send" },
+        { label: "Resolving ticket", detail: "Tagged <b>promo-error</b>", tool: ["resolve_ticket", "TKT-1031"], dur: 0.3, effect: "resolve" },
+      ],
+      reply: {
+        subject: "Re: Promo code didn't apply",
+        body: [
+          "Hi Noah,",
+          "Thanks for flagging this — the code should have worked. I've refunded the <span class=\"hl\">$13.35 discount</span> to your card; it'll appear in 3–5 business days.",
+          "Enjoy your speaker!<br>TelnyxStore Support",
+        ],
+      },
+    },
+  };
+
+  /* ═══════════════════════════ State ═══════════════════════════ */
+  const STEP_SPEED = 1.0;          // multiply step durations (demo pacing)
+  const $ = (id) => document.getElementById(id);
+  const now = () => Date.now();
+
+  let tickets = [];                // ordered newest first
+  let selectedId = null;
+  let rafId = 0;
+  let mode = "demo";               // "demo" | "live"
+
+  function makeTicket(key, opts = {}) {
+    const sc = SCENARIOS[key];
+    return {
+      id: sc.ticket, key,
+      status: opts.status || "new",           // new | proc | done
+      createdAt: opts.createdAt || now(),
+      receivedAt: opts.receivedAt || opts.createdAt || now(),
+      unread: !!opts.unread,
+      stepIndex: opts.stepIndex ?? -1,         // index of active / last step
+      stepDone: opts.stepDone ?? -1,           // highest completed step
+      durations: opts.durations || [],         // measured per-step seconds
+      elapsed: opts.elapsed || 0,              // frozen elapsed (when not running)
+      startedAt: 0,                            // perf ts when running
+      running: false,
+      orderUpdated: !!opts.orderUpdated,
+      outbound: opts.outbound || null,         // null | "sending" | "sent"
+      repliedAt: opts.repliedAt || 0,
+      timers: [],
+    };
+  }
+
+  /* Reference state — matches the design spec exactly */
+  function seed() {
+    stopAll();
+    const t = now();
+    const min = 60_000;
+    const S = SCENARIOS;
+    const resolved = (key, ago, total) => makeTicket(key, {
+      status: "done", createdAt: t - ago, receivedAt: t - ago,
+      stepIndex: 4, stepDone: 4, durations: S[key].steps.map((s) => s.dur),
+      elapsed: total, orderUpdated: true, outbound: "sent", repliedAt: t - ago + total * 1000,
+    });
+    tickets = [
+      makeTicket("damaged", {
+        status: "proc", createdAt: t - 20_000, receivedAt: t - 20_000,
+        stepIndex: 3, stepDone: 2, durations: [0.6, 1.1, 1.7],   // 3.4s done + 0.8s into step 4 = 4.2s
+        elapsed: 4.2, orderUpdated: true, outbound: "sending",
+      }),
+      makeTicket("size", { status: "new", createdAt: t - 2 * min, unread: true }),
+      resolved("late", 18 * min, 4.3),
+      resolved("return", 64 * min, 4.1),
+      resolved("promo", 3 * 60 * min, 3.5),
+    ];
+    selectedId = "TKT-1042";
+    document.querySelectorAll(".sbtn[data-scenario]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.scenario === "damaged")));
+    renderList(true);
+    renderSelected(true);
+  }
+
+  const byId = (id) => tickets.find((t) => t.id === id);
+  const sel = () => byId(selectedId);
+
+  /* ═══════════════════════════ Helpers ═══════════════════════════ */
+  function rel(ts) {
+    const s = Math.max(0, Math.round((now() - ts) / 1000));
+    if (s < 45) return "just now";
+    const m = Math.round(s / 60);
+    if (m < 60) return m + "m ago";
+    const h = Math.round(m / 60);
+    if (h < 24) return h + "h ago";
+    return Math.round(h / 24) + "d ago";
+  }
+  function clock(ts) {
+    return new Date(ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  }
+  const svg = (id, cls = "") => `<svg class="${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
+  function badgeHTML(status, extraCls = "") {
+    const map = { new: ["new", "New"], proc: ["proc", "Processing"], done: ["done", "Resolved"] };
+    const [cls, label] = map[status] || map.new;
+    return `<span class="badge ${cls} ${extraCls}">${label}</span>`;
+  }
+  function orderBadge(text, flip) {
+    const t = text.toLowerCase();
+    const cls = /deliver|approved|shipped|refunded|out for/.test(t) && !/^delivered$/.test(t) ? "done"
+             : /delay/.test(t) ? "proc" : "neutral";
+    return `<span class="badge ${cls}${flip ? " flip" : ""}">${text}</span>`;
+  }
+  function elapsedOf(tk) {
+    return tk.running ? tk.elapsed + (performance.now() - tk.startedAt) / 1000 : tk.elapsed;
+  }
+
+  /* ═══════════════════════════ Left: ticket list ═══════════════════════════ */
+  let tab = "all", query = "";
+  function renderList(animateAll = false, enteringId = null) {
+    const ul = $("tickets");
+    ul.replaceChildren();
+    const visible = tickets.filter((tk) => {
+      const sc = SCENARIOS[tk.key];
+      if (tab === "open" && tk.status === "done") return false;
+      if (tab === "resolved" && tk.status !== "done") return false;
+      if (query && !(sc.customer.name + " " + sc.subject + " " + tk.id).toLowerCase().includes(query)) return false;
+      return true;
+    });
+    visible.forEach((tk, i) => {
+      const sc = SCENARIOS[tk.key];
+      const li = document.createElement("li");
+      li.className = "ticket" + (tk.unread ? " unread" : "");
+      if (animateAll || tk.id === enteringId) { li.classList.add("enter"); li.style.animationDelay = (animateAll ? i * 55 : 0) + "ms"; }
+      li.setAttribute("role", "option");
+      li.setAttribute("aria-selected", String(tk.id === selectedId));
+      li.tabIndex = 0;
+      li.dataset.id = tk.id;
+      li.innerHTML = `
+        <span class="avatar" style="--av:${sc.customer.color}">${sc.customer.initials}</span>
+        <div style="min-width:0">
+          <div class="t-top"><span class="t-name">${sc.customer.name}</span><span class="t-time" data-rel="${tk.receivedAt}">${rel(tk.receivedAt)}</span></div>
+          <div class="t-subject">${sc.subject}</div>
+          <div class="t-preview">${sc.preview}</div>
+          <div class="t-foot"><span class="t-id mono">${tk.id}</span>${badgeHTML(tk.status)}</div>
+        </div>`;
+      ul.append(li);
+    });
+    $("ticketCount").textContent = tickets.length;
+    const open = tickets.filter((t) => t.status !== "done").length;
+    document.querySelector('[data-n="all"]').textContent = tickets.length;
+    document.querySelector('[data-n="open"]').textContent = open;
+    document.querySelector('[data-n="resolved"]').textContent = tickets.length - open;
+  }
+  $("tickets").addEventListener("click", (e) => {
+    const li = e.target.closest(".ticket"); if (!li) return;
+    select(li.dataset.id);
+  });
+  $("tickets").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " " && e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const li = e.target.closest(".ticket"); if (!li) return;
+    e.preventDefault();
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const sib = e.key === "ArrowDown" ? li.nextElementSibling : li.previousElementSibling;
+      if (sib) { select(sib.dataset.id); requestAnimationFrame(() => document.querySelector(`.ticket[data-id="${sib.dataset.id}"]`)?.focus()); }
+    } else select(li.dataset.id);
+  });
+  $("tabs").addEventListener("click", (e) => {
+    const b = e.target.closest(".tab"); if (!b) return;
+    tab = b.dataset.tab;
+    document.querySelectorAll(".tab").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+    renderList();
+  });
+  $("search").addEventListener("input", (e) => { query = e.target.value.trim().toLowerCase(); renderList(); });
+
+  function select(id) {
+    if (id === selectedId) return;
+    selectedId = id;
+    const tk = sel(); if (tk) tk.unread = false;
+    renderList();
+    renderSelected(true);
+  }
+
+  /* ═══════════════════════════ Center: thread ═══════════════════════════ */
+  function mailHTML({ dir, name, addr, to, avatar, time, subject, body, attachments = [], foot = "", sending = false, enter = false }) {
+    const atts = attachments.length ? `<div class="attachments">${attachments.map((a) => `
+        <div class="att"><span class="thumb"></span><div><div class="nm">${a.name}</div><div class="sz">${a.size}</div></div></div>`).join("")}</div>` : "";
+    return `
+      <article class="mail ${dir}${sending ? " sending" : ""}${enter ? " enter" : ""}">
+        <div class="mail-head">
+          ${avatar}
+          <div class="mail-from">
+            <div class="who"><span class="name">${name}</span><span class="addr">&lt;${addr}&gt;</span></div>
+            <div class="to">to <b>${to}</b></div>
+          </div>
+          <div class="mail-time">
+            <span class="dir ${dir === "inbound" ? "in" : "out"}">${svg(dir === "inbound" ? "i-in" : "i-out")}${dir === "inbound" ? "Inbound" : "Outbound"}</span>
+            <span>${time}</span>
+          </div>
+        </div>
+        <div class="mail-subject">${subject}</div>
+        <div class="mail-body">${body.map((p) => `<p>${p}</p>`).join("")}</div>
+        ${atts}
+        ${foot}
+      </article>`;
+  }
+
+  function outboundHTML(tk, enter) {
+    const sc = SCENARIOS[tk.key];
+    const sending = tk.outbound === "sending";
+    const foot = `<div class="mail-foot">
+        ${sending
+          ? `<span class="state sending"><span class="spinner"></span>Sending via Telnyx Email API…</span>`
+          : `<span class="state sent">${svg("i-check-circle")}Delivered</span>`}
+        <span class="via mono">${sending ? "POST /v2/email_messages" : "msg_" + tk.id.slice(4) + "a9f3e1"}</span>
+      </div>`;
+    return mailHTML({
+      dir: "outbound", name: "TelnyxStore Support", addr: SUPPORT, to: sc.customer.name,
+      avatar: `<span class="avatar agent sm">${svg("i-spark")}</span>`,
+      time: sending ? "Now" : clock(tk.repliedAt || now()),
+      subject: sc.reply.subject, body: sc.reply.body, foot, sending, enter,
+    });
+  }
+
+  function renderThread(full) {
+    const tk = sel(); if (!tk) return;
+    const sc = SCENARIOS[tk.key];
+    $("threadTitle").textContent = sc.subject;
+    $("threadMeta").innerHTML = `
+      <span class="m mono">${svg("i-hash")}${tk.id}</span>
+      <span class="m">${svg("i-mail")}via email</span>
+      <span class="m">${svg("i-box")}${sc.order.id}</span>
+      <span class="m agent-tag">Assigned to <b>AI Agent</b></span>`;
+    $("threadBadge").innerHTML = badgeHTML(tk.status);
+
+    const thread = $("thread");
+    if (full) {
+      thread.innerHTML = `<div class="day-sep">Today</div>` + mailHTML({
+        dir: "inbound", name: sc.customer.name, addr: sc.customer.email, to: "TelnyxStore Support",
+        avatar: `<span class="avatar sm" style="--av:${sc.customer.color}">${sc.customer.initials}</span>`,
+        time: clock(tk.receivedAt), subject: sc.subject, body: sc.inbound.body, attachments: sc.inbound.attachments, enter: true,
+      });
+    }
+    // outbound card
+    let out = thread.querySelector(".mail.outbound");
+    if (tk.outbound) {
+      const html = outboundHTML(tk, !out);
+      if (out) out.outerHTML = html; else thread.insertAdjacentHTML("beforeend", html);
+    } else if (out) out.remove();
+    // resolved event
+    let ev = thread.querySelector(".sys-event");
+    if (tk.status === "done" && !ev) {
+      thread.insertAdjacentHTML("beforeend", `<div class="sys-event"><span class="chip">${svg("i-check-circle")}Resolved by <b>AI Agent</b> in <b class="tnum">${tk.elapsed.toFixed(1)}s</b> · no human needed</span></div>`);
+    } else if (tk.status !== "done" && ev) ev.remove();
+
+    const composer = $("composer");
+    composer.classList.toggle("idle", tk.status === "done");
+    $("composerText").textContent =
+      tk.status === "done" ? "Resolved automatically · customer will receive a CSAT survey"
+      : tk.status === "new" ? "Queued for AI agent…"
+      : "AI agent is handling this ticket";
+  }
+
+  /* ═══════════════════════════ Right: context ═══════════════════════════ */
+  function renderCustomer(enter) {
+    const c = SCENARIOS[sel().key].customer;
+    const el = $("customerCard");
+    el.classList.toggle("enter", enter); if (enter) { void el.offsetWidth; }
+    el.innerHTML = `
+      <div class="card-h"><span class="card-t">Customer</span><button class="icon-btn" aria-label="Customer actions" style="width:24px;height:24px;margin:-4px -6px -4px 0">${svg("i-more")}</button></div>
+      <div class="card-b">
+        <div class="cust">
+          <span class="avatar lg" style="--av:${c.color}">${c.initials}</span>
+          <div style="min-width:0">
+            <div class="nm">${c.name}${c.tier !== "Member" ? `<span class="tier">★ ${c.tier}</span>` : ""}</div>
+            <div class="em">${c.email}</div>
+          </div>
+        </div>
+        <div class="kv">
+          <div><div class="k">Customer since</div><div class="v">${c.since}</div></div>
+          <div><div class="k">Orders</div><div class="v">${c.orders}</div></div>
+          <div><div class="k">Lifetime value</div><div class="v">${c.ltv}</div></div>
+        </div>
+      </div>`;
+  }
+
+  function renderOrder(enter, flip = false) {
+    const tk = sel(); const o = SCENARIOS[tk.key].order;
+    const el = $("orderCard");
+    el.classList.toggle("enter", enter);
+    const statusHTML = tk.orderUpdated
+      ? `<span class="status-flip"><span class="was">${o.status}</span><span class="arrow">→</span>${orderBadge(o.newStatus, flip)}</span>`
+      : orderBadge(o.status);
+    const tracking = tk.orderUpdated ? o.tracking : null;
+    el.innerHTML = `
+      <div class="card-h"><span class="card-t">Order</span><span class="mono" style="color:var(--text-3);font-size:11.5px">${o.id}</span></div>
+      <div class="card-b">
+        <div class="order">
+          <div class="prod-img" style="--g:${o.gradient}">${svg(o.icon)}</div>
+          <div style="min-width:0">
+            <div class="prod-nm">${o.product}</div>
+            <div class="prod-var">${o.variant}</div>
+            <div class="prod-price">${o.price}</div>
+          </div>
+        </div>
+        <div class="rows">
+          <div class="row"><span class="k">Status</span><span class="v">${statusHTML}</span></div>
+          <div class="row"><span class="k">Tracking</span><span class="v">
+            ${tracking
+              ? `<button class="track" data-copy="${tracking}" title="Copy tracking number"><span class="mono">${tracking}</span>${svg("i-copy")}</button><div class="carrier">${o.carrier}</div>`
+              : `<span class="track empty"><span class="mono">Pending</span></span>`}
+          </span></div>
+        </div>
+      </div>`;
+  }
+  $("orderCard").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-copy]"); if (!b) return;
+    try { await navigator.clipboard.writeText(b.dataset.copy); toast("Tracking number copied"); } catch {}
+  });
+
+  /* AI chain: steps appear as they start; existing nodes are updated in place */
+  function stepNode(sc, i) {
+    const li = document.createElement("li");
+    li.className = "step";
+    li.dataset.i = i;
+    const s = sc.steps[i];
+    li.innerHTML = `
+      <span class="s-ico"></span>
+      <div style="min-width:0">
+        <div class="s-label">${s.label}</div>
+        <div class="s-detail"></div>
+        <div class="s-tool"><span class="fn">${s.tool[0]}</span><span>(${s.tool[1]})</span></div>
+      </div>
+      <span class="s-dur"></span>`;
+    return li;
+  }
+  function renderSteps(full) {
+    const tk = sel(); const sc = SCENARIOS[tk.key];
+    const ol = $("steps");
+    if (full) ol.replaceChildren();
+    const visibleTo = tk.stepIndex;
+    if (visibleTo < 0) {
+      ol.innerHTML = `<li class="ai-empty">${tk.status === "new" ? "Waiting to start — the agent picks up new tickets automatically." : "No agent activity yet."}</li>`;
+      return;
+    }
+    ol.querySelector(".ai-empty")?.remove();
+    for (let i = 0; i <= visibleTo; i++) {
+      let li = ol.querySelector(`.step[data-i="${i}"]`);
+      if (!li) {
+        li = stepNode(sc, i);
+        li.classList.add("enter");
+        li.style.animationDelay = full ? i * 110 + "ms" : "0ms";
+        ol.append(li);
+      }
+      const done = i <= tk.stepDone;
+      const s = sc.steps[i];
+      li.classList.toggle("done", done);
+      li.classList.toggle("active", !done);
+      li.querySelector(".s-ico").innerHTML = done ? svg("i-check") : `<span class="spinner"></span>`;
+      li.querySelector(".s-detail").innerHTML = done && s.doneDetail ? s.doneDetail : s.detail;
+      const dur = li.querySelector(".s-dur");
+      if (done) dur.textContent = (tk.durations[i] ?? s.dur).toFixed(1) + "s";
+      else dur.textContent = "running";
+    }
+  }
+
+  function renderTimer() {
+    const tk = sel(); if (!tk) return;
+    const t = $("timer");
+    const e = elapsedOf(tk);
+    $("timerVal").textContent = e.toFixed(1) + "s";
+    t.classList.toggle("done", tk.status === "done");
+    t.classList.toggle("idle", tk.status === "new" && !tk.running);
+    $("aiFootRight").textContent = tk.status === "done" ? `Resolved in ${tk.elapsed.toFixed(1)}s` : tk.status === "new" ? "Queued" : "Response time";
+  }
+  function loop() {
+    renderTimer();
+    const tk = sel();
+    if (tk && tk.running) rafId = requestAnimationFrame(loop);
+    else rafId = 0;
+  }
+  function ensureLoop() { if (!rafId) rafId = requestAnimationFrame(loop); }
+
+  function renderEmpty() {
+    $("threadTitle").textContent = "";
+    $("threadMeta").innerHTML = "";
+    $("threadBadge").innerHTML = "";
+    $("thread").innerHTML = `<div class="empty-state">
+      ${svg("i-mail")}
+      <div class="empty-title">${mode === "live" ? "No tickets yet" : "Select a ticket"}</div>
+      <div>${mode === "live" ? "Send an email to get started" : "Choose a ticket from the inbox"}</div>
+    </div>`;
+    $("composer").style.display = "none";
+    $("customerCard").innerHTML = `<div class="card-h"><span class="card-t">Customer</span></div><div class="card-b" style="color:var(--text-3);font-size:12.5px;padding:20px 14px">No ticket selected</div>`;
+    $("orderCard").innerHTML = `<div class="card-h"><span class="card-t">Order</span></div><div class="card-b" style="color:var(--text-3);font-size:12.5px;padding:20px 14px">No ticket selected</div>`;
+    $("steps").innerHTML = `<li class="ai-empty">No ticket selected</li>`;
+    $("timer").classList.add("idle");
+    $("timerVal").textContent = "0.0s";
+    $("aiFootRight").textContent = "";
+  }
+
+  function renderSelected(full) {
+    if (!sel()) { renderEmpty(); return; }
+    $("composer").style.display = "";
+    renderThread(full);
+    renderCustomer(full);
+    renderOrder(full);
+    renderSteps(full);
+    renderTimer();
+    if (sel()?.running) ensureLoop();
+  }
+
+  function switchMode(newMode) {
+    if (mode === newMode) return;
+    mode = newMode;
+    document.querySelector(".app").classList.toggle("live-mode", mode === "live");
+    $("demoBtn").classList.toggle("active", mode === "demo");
+    $("liveBtn").classList.toggle("active", mode === "live");
+    if (mode === "live") {
+      selectedId = null;
+      const firstLive = tickets.find(tk => tk.live);
+      if (firstLive) selectedId = firstLive.id;
+    } else {
+      selectedId = null;
+      const firstDemo = tickets.find(tk => !tk.live);
+      if (firstDemo) selectedId = firstDemo.id;
+    }
+    renderList(true);
+    renderSelected(true);
+  }
+
+  /* ═══════════════════════════ Simulation ═══════════════════════════ */
+  function stopRun(tk) {
+    tk.timers.forEach(clearTimeout); tk.timers = [];
+    if (tk.running) { tk.elapsed = elapsedOf(tk); tk.running = false; }
+  }
+  function stopAll() { tickets.forEach(stopRun); cancelAnimationFrame(rafId); rafId = 0; }
+
+  function after(tk, ms, fn) { tk.timers.push(setTimeout(fn, ms)); }
+
+  /* A ticket frozen mid-flow (the seeded reference state) finishes once the demo is driven */
+  function resumeFrozen() {
+    tickets.forEach((t) => {
+      if (t.status === "proc" && !t.running && !t.timers.length && t.stepIndex >= 0) {
+        t.running = true; t.startedAt = performance.now();
+        nextStep(t, t.stepIndex);
+      }
+    });
+  }
+
+  function runScenario(key) {
+    resumeFrozen();
+    const sc = SCENARIOS[key];
+    let tk = byId(sc.ticket);
+    if (tk) { stopRun(tk); tickets = tickets.filter((t) => t !== tk); }
+    tk = makeTicket(key, { status: "new" });
+    tickets.unshift(tk);
+    selectedId = tk.id;
+    document.querySelectorAll(".sbtn[data-scenario]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.scenario === key)));
+    renderList(false, tk.id);
+    renderSelected(true);
+
+    // Email lands → agent picks it up
+    after(tk, 900, () => {
+      tk.status = "proc";
+      tk.running = true; tk.startedAt = performance.now(); tk.elapsed = 0;
+      update(tk, { list: true });
+      nextStep(tk, 0);
+    });
+  }
+
+  function nextStep(tk, i) {
+    const sc = SCENARIOS[tk.key];
+    const s = sc.steps[i];
+    tk.stepIndex = i;
+    if (s.effect === "send") tk.outbound = "sending";
+    update(tk);
+    const jitter = 0.85 + Math.random() * 0.3;
+    const dur = s.dur * jitter * STEP_SPEED;
+    const t0 = performance.now();
+    after(tk, dur * 1000, () => {
+      tk.durations[i] = (performance.now() - t0) / 1000;
+      tk.stepDone = i;
+      let flip = false;
+      if (s.effect === "order") { tk.orderUpdated = true; flip = true; }
+      if (s.effect === "send") { tk.outbound = "sent"; tk.repliedAt = now(); }
+      if (s.effect === "resolve") {
+        tk.elapsed = elapsedOf(tk); tk.running = false;
+        tk.status = "done";
+        update(tk, { list: true, flip });
+        if (tk.id === selectedId) toast(`Ticket ${tk.id} resolved in ${tk.elapsed.toFixed(1)}s`);
+        return;
+      }
+      update(tk, { flip });
+      if (i + 1 < sc.steps.length) after(tk, 160, () => nextStep(tk, i + 1));
+    });
+  }
+
+  function update(tk, { list = false, flip = false } = {}) {
+    if (list) renderList();
+    if (tk.id !== selectedId) return;
+    renderThread(false);
+    renderSteps(false);
+    if (flip) renderOrder(false, true);
+    renderTimer();
+    if (tk.running) ensureLoop();
+  }
+
+  /* Server scenario key mapping */
+  const SERVER_SCENARIO = { damaged: "damaged_item", size: "wrong_size", late: "late_delivery", return: "return_request", promo: "promo_code" };
+
+  document.querySelectorAll(".sbtn[data-scenario]").forEach((b) => b.addEventListener("click", () => {
+    runScenario(b.dataset.scenario);
+    /* Also trigger server-side processing (fire-and-forget for API persistence) */
+    const serverId = SERVER_SCENARIO[b.dataset.scenario];
+    if (serverId) fetch("/api/demo/trigger", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scenario: serverId }) }).catch(() => {});
+  }));
+  $("resetBtn").addEventListener("click", () => {
+    seed(); toast("Demo reset");
+    fetch("/api/demo/reset", { method: "POST" }).catch(() => {});
+  });
+
+  /* ═══════════════════════════ Misc ═══════════════════════════ */
+  function toast(msg) {
+    document.querySelectorAll(".toast").forEach((t) => t.remove());
+    const t = document.createElement("div");
+    t.className = "toast"; t.setAttribute("role", "status");
+    t.innerHTML = `<span class="ck">${svg("i-check")}</span>${msg}`;
+    document.body.append(t);
+    setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 300); }, 2600);
+  }
+  setInterval(() => document.querySelectorAll("[data-rel]").forEach((n) => (n.textContent = rel(Number(n.dataset.rel)))), 15_000);
+
+  seed();
+
+  /* ═══════════════════════════ Live Mode ═══════════════════════════ */
+  const liveTicketMap = {};   // server ticket id → client ticket id
+  let liveCounter = 0;
+  const liveDataStore = {};   // client id → { customer, order, emails, steps, startedAt, elapsed }
+
+  function makeLiveTicket(serverTicketId, data) {
+    liveCounter++;
+    const clientId = "LIVE-" + serverTicketId;
+    liveTicketMap[serverTicketId] = clientId;
+    const cust = data.customer || {};
+    const initials = (cust.name || "?").split(" ").map(w => w[0]).join("").slice(0, 2).toUpperCase();
+    liveDataStore[clientId] = {
+      customer: { name: cust.name || cust.email || "Unknown", email: cust.email || "", initials, color: "#6366f1", tier: cust.tier || "Member", since: cust.since_year || "—", orders: cust.total_orders || 0, ltv: cust.ltv || "—" },
+      order: data.order || null,
+      emails: [],
+      steps: [],
+      subject: data.ticket?.subject || "(no subject)",
+    };
+    const tk = {
+      id: clientId, key: null, live: true, serverTicketId,
+      status: "new",
+      createdAt: now(), receivedAt: now(),
+      unread: true,
+      stepIndex: -1, stepDone: -1,
+      durations: [], elapsed: 0, startedAt: 0, running: false,
+      orderUpdated: false, outbound: null, repliedAt: 0, timers: [],
+    };
+    tickets.unshift(tk);
+    return tk;
+  }
+
+  function handleSSE(evt) {
+    const d = evt;
+    const type = d.type;
+    const ticketId = d.ticket_id || d.ticket?.id;
+    const clientId = ticketId != null ? liveTicketMap[ticketId] : null;
+
+    switch (type) {
+      case "ticket.created": {
+        if (liveTicketMap[ticketId]) break;  // already tracked
+        const tk = makeLiveTicket(ticketId, d);
+        if (mode !== "live") switchMode("live");
+        selectedId = tk.id;
+        renderList(false, tk.id);
+        renderSelected(true);
+        break;
+      }
+      case "ticket.updated": {
+        if (!clientId) break;
+        const tk = byId(clientId);
+        if (!tk) break;
+        const newStatus = d.ticket?.status;
+        if (newStatus === "processing" && tk.status !== "done") {
+          tk.status = "proc";
+          tk.running = true; tk.startedAt = performance.now(); tk.elapsed = 0;
+        }
+        update(tk, { list: true });
+        break;
+      }
+      case "email.inbound": {
+        if (!clientId) break;
+        const ld = liveDataStore[clientId];
+        if (ld) ld.emails.push({ ...d.email, dir: "inbound" });
+        if (clientId === selectedId) renderSelected(true);
+        break;
+      }
+      case "agent.thinking": {
+        if (!clientId) break;
+        const tk = byId(clientId);
+        const ld = liveDataStore[clientId];
+        if (!tk || !ld) break;
+        ld.steps.push({ type: "thinking", content: d.content, done: false });
+        tk.stepIndex = ld.steps.length - 1;
+        if (clientId === selectedId) { renderSteps(false); renderTimer(); if (tk.running) ensureLoop(); }
+        break;
+      }
+      case "agent.tool_call": {
+        if (!clientId) break;
+        const tk = byId(clientId);
+        const ld = liveDataStore[clientId];
+        if (!tk || !ld) break;
+        ld.steps.push({ type: "tool_call", tool: d.tool, input: d.input, done: false });
+        tk.stepIndex = ld.steps.length - 1;
+        if (clientId === selectedId) { renderSteps(false); renderTimer(); }
+        break;
+      }
+      case "agent.tool_result": {
+        if (!clientId) break;
+        const tk = byId(clientId);
+        const ld = liveDataStore[clientId];
+        if (!tk || !ld) break;
+        // Mark last tool_call step as done
+        for (let i = ld.steps.length - 1; i >= 0; i--) {
+          if (ld.steps[i].type === "tool_call" && !ld.steps[i].done) {
+            ld.steps[i].done = true;
+            ld.steps[i].result = d.result;
+            tk.stepDone = i;
+            tk.durations[i] = 0.5; // approximate
+            break;
+          }
+        }
+        if (clientId === selectedId) renderSteps(false);
+        break;
+      }
+      case "email.outbound": {
+        if (!clientId) break;
+        const tk = byId(clientId);
+        const ld = liveDataStore[clientId];
+        if (!tk || !ld) break;
+        ld.emails.push({ ...d.email, dir: "outbound" });
+        tk.outbound = "sent"; tk.repliedAt = now();
+        if (clientId === selectedId) renderThread(true);
+        break;
+      }
+      case "ticket.resolved": {
+        if (!clientId) break;
+        const tk = byId(clientId);
+        if (!tk) break;
+        tk.elapsed = tk.running ? elapsedOf(tk) : tk.elapsed;
+        tk.running = false; tk.status = "done";
+        // Mark all steps done
+        const ld = liveDataStore[clientId];
+        if (ld) ld.steps.forEach((s, i) => { s.done = true; tk.stepDone = i; });
+        update(tk, { list: true });
+        if (clientId === selectedId) toast(`Ticket resolved in ${tk.elapsed.toFixed(1)}s`);
+        break;
+      }
+      case "order.updated": {
+        if (!d.order) break;
+        // Find ticket by order
+        for (const [sid, cid] of Object.entries(liveTicketMap)) {
+          const ld = liveDataStore[cid];
+          if (ld && ld.order && ld.order.id === d.order.id) {
+            ld.order = d.order;
+            const tk = byId(cid);
+            if (tk) { tk.orderUpdated = true; if (cid === selectedId) renderOrder(false, true); }
+          }
+        }
+        break;
+      }
+      case "agent.error": {
+        if (!clientId) break;
+        const tk = byId(clientId);
+        const ld = liveDataStore[clientId];
+        if (!tk || !ld) break;
+        ld.steps.push({ type: "error", content: d.error, done: true });
+        tk.stepIndex = ld.steps.length - 1;
+        tk.stepDone = ld.steps.length - 1;
+        tk.elapsed = tk.running ? elapsedOf(tk) : tk.elapsed;
+        tk.running = false;
+        if (clientId === selectedId) { renderSteps(false); renderTimer(); }
+        break;
+      }
+      case "demo.reset":
+        break; // already handled by reset button
+      default:
+        console.log("[sse]", d);
+    }
+  }
+
+  /* Override renderList/select/rendering to support live tickets */
+  const origRenderList = renderList;
+  renderList = function(animateAll = false, enteringId = null) {
+    const ul = $("tickets");
+    ul.replaceChildren();
+    const visible = tickets.filter((tk) => {
+      // Mode filter
+      if (mode === "demo" && tk.live) return false;
+      if (mode === "live" && !tk.live) return false;
+      if (tk.live) {
+        const ld = liveDataStore[tk.id];
+        const text = (ld?.customer?.name || "") + " " + (ld?.subject || "") + " " + tk.id;
+        if (tab === "open" && tk.status === "done") return false;
+        if (tab === "resolved" && tk.status !== "done") return false;
+        if (query && !text.toLowerCase().includes(query)) return false;
+        return true;
+      }
+      const sc = SCENARIOS[tk.key];
+      if (tab === "open" && tk.status === "done") return false;
+      if (tab === "resolved" && tk.status !== "done") return false;
+      if (query && !(sc.customer.name + " " + sc.subject + " " + tk.id).toLowerCase().includes(query)) return false;
+      return true;
+    });
+    visible.forEach((tk, i) => {
+      const li = document.createElement("li");
+      li.className = "ticket" + (tk.unread ? " unread" : "");
+      if (animateAll || tk.id === enteringId) { li.classList.add("enter"); li.style.animationDelay = (animateAll ? i * 55 : 0) + "ms"; }
+      li.setAttribute("role", "option");
+      li.setAttribute("aria-selected", String(tk.id === selectedId));
+      li.tabIndex = 0;
+      li.dataset.id = tk.id;
+      if (tk.live) {
+        const ld = liveDataStore[tk.id];
+        const c = ld.customer;
+        li.innerHTML = `
+          <span class="avatar" style="--av:${c.color}">${c.initials}</span>
+          <div style="min-width:0">
+            <div class="t-top"><span class="t-name">${c.name}</span><span class="t-time" data-rel="${tk.receivedAt}">${rel(tk.receivedAt)}</span></div>
+            <div class="t-subject">${ld.subject}</div>
+            <div class="t-preview">Live ticket</div>
+            <div class="t-foot"><span class="t-id mono">${tk.id}</span>${badgeHTML(tk.status)}</div>
+          </div>`;
+      } else {
+        const sc = SCENARIOS[tk.key];
+        li.innerHTML = `
+          <span class="avatar" style="--av:${sc.customer.color}">${sc.customer.initials}</span>
+          <div style="min-width:0">
+            <div class="t-top"><span class="t-name">${sc.customer.name}</span><span class="t-time" data-rel="${tk.receivedAt}">${rel(tk.receivedAt)}</span></div>
+            <div class="t-subject">${sc.subject}</div>
+            <div class="t-preview">${sc.preview}</div>
+            <div class="t-foot"><span class="t-id mono">${tk.id}</span>${badgeHTML(tk.status)}</div>
+          </div>`;
+      }
+      ul.append(li);
+    });
+    // Empty state for live mode with no visible tickets
+    if (!visible.length && mode === "live") {
+      ul.innerHTML = `<li class="empty-state">${svg("i-mail")}<div class="empty-title">No tickets yet</div><div>Send an email to get started</div></li>`;
+    }
+    const modeTickets = tickets.filter(tk => mode === "live" ? tk.live : !tk.live);
+    $("ticketCount").textContent = modeTickets.length;
+    const open = modeTickets.filter((t) => t.status !== "done").length;
+    document.querySelector('[data-n="all"]').textContent = modeTickets.length;
+    document.querySelector('[data-n="open"]').textContent = open;
+    document.querySelector('[data-n="resolved"]').textContent = modeTickets.length - open;
+  };
+
+  /* Override renderThread, renderCustomer, renderOrder, renderSteps for live */
+  const origRenderThread = renderThread;
+  renderThread = function(full) {
+    const tk = sel(); if (!tk) return;
+    if (!tk.live) return origRenderThread.call(this, full);
+    const ld = liveDataStore[tk.id];
+    if (!ld) return;
+    const c = ld.customer;
+    $("threadTitle").textContent = ld.subject;
+    $("threadMeta").innerHTML = `
+      <span class="m mono">${svg("i-hash")}${tk.id}</span>
+      <span class="m">${svg("i-mail")}via email</span>
+      <span class="m agent-tag">Assigned to <b>AI Agent</b></span>`;
+    $("threadBadge").innerHTML = badgeHTML(tk.status);
+    const thread = $("thread");
+    if (full) {
+      let html = `<div class="day-sep">Today</div>`;
+      for (const em of ld.emails) {
+        const isIn = em.dir === "inbound" || em.direction === "inbound";
+        const bodyParagraphs = (em.body || "").split("\n").filter(Boolean).map(p => `<p>${p}</p>`).join("");
+        const foot = !isIn ? `<div class="mail-foot"><span class="state sent">${svg("i-check-circle")}Delivered</span><span class="via mono">Telnyx Email API</span></div>` : "";
+        html += `
+          <article class="mail ${isIn ? "inbound" : "outbound"} enter">
+            <div class="mail-head">
+              ${isIn ? `<span class="avatar sm" style="--av:${c.color}">${c.initials}</span>` : `<span class="avatar agent sm">${svg("i-spark")}</span>`}
+              <div class="mail-from">
+                <div class="who"><span class="name">${isIn ? c.name : "TelnyxStore Support"}</span></div>
+                <div class="to">to <b>${isIn ? "TelnyxStore Support" : c.name}</b></div>
+              </div>
+              <div class="mail-time">
+                <span class="dir ${isIn ? "in" : "out"}">${svg(isIn ? "i-in" : "i-out")}${isIn ? "Inbound" : "Outbound"}</span>
+              </div>
+            </div>
+            <div class="mail-subject">${em.subject}</div>
+            <div class="mail-body">${bodyParagraphs}</div>
+            ${foot}
+          </article>`;
+      }
+      thread.innerHTML = html;
+    }
+    // Resolved event
+    let ev = thread.querySelector(".sys-event");
+    if (tk.status === "done" && !ev) {
+      thread.insertAdjacentHTML("beforeend", `<div class="sys-event"><span class="chip">${svg("i-check-circle")}Resolved by <b>AI Agent</b> in <b class="tnum">${tk.elapsed.toFixed(1)}s</b></span></div>`);
+    }
+    const composer = $("composer");
+    composer.classList.toggle("idle", tk.status === "done");
+    $("composerText").textContent =
+      tk.status === "done" ? "Resolved automatically"
+      : tk.status === "new" ? "Queued for AI agent…"
+      : "AI agent is handling this ticket";
+  };
+
+  const origRenderCustomer = renderCustomer;
+  renderCustomer = function(enter) {
+    const tk = sel(); if (!tk) return;
+    if (!tk.live) return origRenderCustomer.call(this, enter);
+    const ld = liveDataStore[tk.id];
+    if (!ld) return;
+    const c = ld.customer;
+    const el = $("customerCard");
+    el.classList.toggle("enter", enter);
+    el.innerHTML = `
+      <div class="card-h"><span class="card-t">Customer</span></div>
+      <div class="card-b">
+        <div class="cust">
+          <span class="avatar lg" style="--av:${c.color}">${c.initials}</span>
+          <div style="min-width:0">
+            <div class="nm">${c.name}${c.tier !== "Member" ? `<span class="tier">★ ${c.tier}</span>` : ""}</div>
+            <div class="em">${c.email}</div>
+          </div>
+        </div>
+        <div class="kv">
+          <div><div class="k">Customer since</div><div class="v">${c.since}</div></div>
+          <div><div class="k">Orders</div><div class="v">${c.orders}</div></div>
+          <div><div class="k">Lifetime value</div><div class="v">${c.ltv}</div></div>
+        </div>
+      </div>`;
+  };
+
+  const origRenderOrder = renderOrder;
+  renderOrder = function(enter, flip = false) {
+    const tk = sel(); if (!tk) return;
+    if (!tk.live) return origRenderOrder.call(this, enter, flip);
+    const ld = liveDataStore[tk.id];
+    if (!ld || !ld.order) {
+      $("orderCard").innerHTML = `<div class="card-h"><span class="card-t">Order</span></div><div class="card-b"><div style="color:var(--text-3);font-size:12.5px">No order linked</div></div>`;
+      return;
+    }
+    const o = ld.order;
+    const el = $("orderCard");
+    el.classList.toggle("enter", enter);
+    const icon = o.icon || "i-box";
+    const statusText = o.status || "Unknown";
+    const statusBadge = orderBadge(statusText.replace(/_/g, " "));
+    el.innerHTML = `
+      <div class="card-h"><span class="card-t">Order</span><span class="mono" style="color:var(--text-3);font-size:11.5px">${o.id}</span></div>
+      <div class="card-b">
+        <div class="order">
+          <div class="prod-img" style="--g:${o.gradient || "linear-gradient(135deg,#64748b,#334155)"}">${svg(icon)}</div>
+          <div style="min-width:0">
+            <div class="prod-nm">${o.product_name || o.product || ""}</div>
+            <div class="prod-var">${o.variant || ""}</div>
+            <div class="prod-price">$${(o.price || 0).toFixed(2)}</div>
+          </div>
+        </div>
+        <div class="rows">
+          <div class="row"><span class="k">Status</span><span class="v">${statusBadge}</span></div>
+          <div class="row"><span class="k">Tracking</span><span class="v">${o.tracking_number || "Pending"}</span></div>
+        </div>
+      </div>`;
+  };
+
+  const origRenderSteps = renderSteps;
+  renderSteps = function(full) {
+    const tk = sel(); if (!tk) return;
+    if (!tk.live) return origRenderSteps.call(this, full);
+    const ld = liveDataStore[tk.id];
+    if (!ld) return;
+    const ol = $("steps");
+    if (full) ol.replaceChildren();
+    if (!ld.steps.length) {
+      ol.innerHTML = `<li class="ai-empty">${tk.status === "new" ? "Waiting for AI agent…" : "No agent activity yet."}</li>`;
+      return;
+    }
+    ol.querySelector(".ai-empty")?.remove();
+    ld.steps.forEach((s, i) => {
+      let li = ol.querySelector(`.step[data-i="${i}"]`);
+      if (!li) {
+        li = document.createElement("li");
+        li.className = "step enter";
+        li.dataset.i = i;
+        ol.append(li);
+      }
+      if (s.type === "error") {
+        li.className = "step error";
+        li.innerHTML = `
+          <span class="s-ico">${svg("i-box")}</span>
+          <div style="min-width:0">
+            <div class="s-label">Error</div>
+            <div class="s-detail">${s.content}</div>
+          </div>
+          <span class="s-dur"></span>`;
+        return;
+      }
+      const done = s.done;
+      li.classList.toggle("done", done);
+      li.classList.toggle("active", !done);
+      const label = s.type === "thinking" ? "Thinking" : (s.tool || "Processing");
+      const detail = s.type === "thinking" ? (s.content || "") : (s.input ? `${s.tool}(${JSON.stringify(s.input).slice(0, 60)})` : "");
+      li.innerHTML = `
+        <span class="s-ico">${done ? svg("i-check") : '<span class="spinner"></span>'}</span>
+        <div style="min-width:0">
+          <div class="s-label">${label}</div>
+          <div class="s-detail">${detail}</div>
+        </div>
+        <span class="s-dur">${done ? "done" : "running"}</span>`;
+    });
+  };
+
+  /* ═══════════════════════════ Compose Modal ═══════════════════════════ */
+  const overlay = document.getElementById("composeOverlay");
+  const liveBtn = document.getElementById("liveBtn");
+
+  function showCompose() { overlay.style.display = "flex"; document.getElementById("composeFrom").focus(); }
+  function hideCompose() { overlay.style.display = "none"; }
+
+  liveBtn.addEventListener("click", () => switchMode("live"));
+  $("demoBtn").addEventListener("click", () => switchMode("demo"));
+  $("sendEmailBtn").addEventListener("click", showCompose);
+  document.getElementById("composeClose").addEventListener("click", hideCompose);
+  document.getElementById("composeCancel").addEventListener("click", hideCompose);
+  overlay.addEventListener("click", (e) => { if (e.target === overlay) hideCompose(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && overlay.style.display !== "none") hideCompose(); });
+
+  document.getElementById("composeSend").addEventListener("click", async () => {
+    const from_email = document.getElementById("composeFrom").value.trim();
+    const subject = document.getElementById("composeSubject").value.trim();
+    const body = document.getElementById("composeBody").value.trim();
+    if (!from_email || !subject || !body) return;
+    const btn = document.getElementById("composeSend");
+    btn.disabled = true;
+    try {
+      const resp = await fetch("/api/live/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ from_email, subject, body }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) { toast(data.error || "Failed to send"); return; }
+      hideCompose();
+      document.getElementById("composeFrom").value = "";
+      document.getElementById("composeSubject").value = "";
+      document.getElementById("composeBody").value = "";
+      toast("Live ticket created — AI processing");
+    } catch (err) {
+      toast("Network error");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  /* Check live status on load */
+  fetch("/api/live/status").then(r => r.json()).then(d => {
+    if (d.available) liveBtn.disabled = false;
+  }).catch(() => {});
+
+  /* SSE connection — drives live mode rendering */
+  try {
+    const sse = new EventSource("/stream");
+    sse.onmessage = (e) => { try { handleSSE(JSON.parse(e.data)); } catch (err) { console.error("[sse]", err); } };
+    sse.onerror = () => { sse.close(); setTimeout(() => { try { new EventSource("/stream"); } catch {} }, 5000); };
+  } catch {}
+})();
+</script>
+</body>
+</html>

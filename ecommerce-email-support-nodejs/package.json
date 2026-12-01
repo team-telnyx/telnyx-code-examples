@@ -1,0 +1,15 @@
+{
+  "name": "ecommerce-email-support-nodejs",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22.0"
+  },
+  "dependencies": {
+    "express": "^5.1.0"
+  }
+}
