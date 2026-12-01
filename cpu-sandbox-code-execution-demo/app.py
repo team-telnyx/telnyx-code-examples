@@ -149,21 +149,10 @@ def _demo_output(args: list[str]) -> str:
             _demo_state.files["/tmp/result.json"] = DEMO_RESULT_CONTENT
         return json.dumps({"exit_code": 0, "stdout": DEMO_RESULT_CONTENT, "stderr": ""})
     if sub == "cp":
-        remote = next((token for token in args[1:] if _is_remote_spec(token)), None)
-        if remote is None:
-            return json.dumps({"ok": True})
-        remote_path = remote.split(":", 1)[1]
-        if args[1] == remote:  # cp <id:remote> <local>  (download)
-            content = _demo_state.files.get(remote_path)
-            if content is None:
-                # No such file: produce no local file so the caller's
-                # "produced no local file" check fires, mirroring live mode.
-                return json.dumps({"ok": True})
-            with open(args[2], "w", encoding="utf-8") as handle:
-                handle.write(content)
-        else:  # cp <local> <id:remote>  (upload)
-            with open(args[1], encoding="utf-8") as handle:
-                _demo_state.files[remote_path] = handle.read()
+        # File staging is handled by SandboxClient.demo_store/demo_fetch,
+        # which are called directly by _upload_file/_download_file. The shim
+        # deliberately performs no file I/O here so user-tainted values never
+        # reach open() as file paths (CodeQL: path injection).
         return json.dumps({"ok": True})
     if sub == "pause":
         _demo_state.status = "paused"
@@ -188,6 +177,20 @@ class SandboxClient:
     def __init__(self, binary: str, demo: bool) -> None:
         self.binary = binary
         self.demo = demo
+
+    def demo_store(self, sandbox_id: str, remote_path: str, content: str) -> None:
+        """Record a file upload in the demo shim's in-memory sandbox filesystem.
+
+        Kept out of _demo_output() so request-tainted values never flow into
+        open() paths (CodeQL: uncontrolled data in path expression).
+        """
+        _demo_state.files[remote_path] = content
+
+    def demo_fetch(self, sandbox_id: str, remote_path: str) -> str:
+        """Read a file back from the demo shim's in-memory sandbox filesystem."""
+        if remote_path in _demo_state.files:
+            return _demo_state.files[remote_path]
+        raise SandboxError("file transfer produced no local file")
 
     def run(self, args: list[str], timeout: int = CLI_TIMEOUT) -> str:
         if self.demo:
@@ -289,6 +292,9 @@ def _upload_file(sandbox_id: str, remote_path: str, content: str) -> int:
     payload = content.encode("utf-8")
     if len(payload) > MAX_FILE_BYTES:
         raise ValidationError("file exceeds size limit")
+    if sandbox_client.demo:
+        sandbox_client.demo_store(sandbox_id, remote_path, content)
+        return len(payload)
     with tempfile.TemporaryDirectory() as tmp:
         local = os.path.join(tmp, "upload")
         with open(local, "wb") as handle:
@@ -298,6 +304,8 @@ def _upload_file(sandbox_id: str, remote_path: str, content: str) -> int:
 
 
 def _download_file(sandbox_id: str, remote_path: str) -> str:
+    if sandbox_client.demo:
+        return sandbox_client.demo_fetch(sandbox_id, remote_path)
     with tempfile.TemporaryDirectory() as tmp:
         local = os.path.join(tmp, "download")
         sandbox_client.run(["cp", f"{sandbox_id}:{remote_path}", local])
@@ -422,9 +430,11 @@ def run_demo() -> tuple[Any, int]:
         post_pause = _exec_command(sandbox_id, ["echo", "still-alive"])
         transcript.append({"step": "exec (after pause)", "result": post_pause})
     except SandboxError as exc:
+        # Fixed messages only — SandboxError can surface control-plane text,
+        # so the transcript never echoes str(exc) to the client.
         transcript.append({
             "step": "exec (after pause)",
-            "error": str(exc),
+            "error": "sandbox is not running (paused)" if exc.status == 409 else "sandbox command failed",
             "status_code": exc.status,
         })
 
