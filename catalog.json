@@ -4939,6 +4939,15 @@
       "url": "https://github.com/team-telnyx/telnyx-code-examples/tree/main/email-batch-send-nodejs"
     },
     {
+      "folder": "ecommerce-email-support-nodejs",
+      "title": "E-Commerce AI Email Support with Telnyx",
+      "description": "AI agent processes inbound customer emails — identifies issues, looks up orders, initiates replacements, and sends personalized replies in real time",
+      "product": "email",
+      "language": "nodejs",
+      "framework": "express",
+      "url": "https://github.com/team-telnyx/telnyx-code-examples/tree/main/ecommerce-email-support-nodejs"
+    },
+    {
       "folder": "audio-transcribe-summarize-sms",
       "title": "Audio Transcribe → Summarize → SMS",
       "description": "Upload a voicemail audio file → transcribe via STT → summarize with LLM → text the summary via SMS. Agent SDK pipeline on Telnyx Edge Compute with zero-credential inference and messaging.",

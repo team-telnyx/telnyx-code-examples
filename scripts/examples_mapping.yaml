@@ -3367,6 +3367,12 @@ examples:
     framework: express
     folder: email-batch-send-nodejs
 
+  - product: email
+    use_case: ecommerce-email-support
+    language: nodejs
+    framework: express
+    folder: ecommerce-email-support-nodejs
+
   - product: sms
     use_case: audio-transcribe-summarize-sms
     language: nodejs
