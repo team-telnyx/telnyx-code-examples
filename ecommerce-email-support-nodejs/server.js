@@ -555,7 +555,7 @@ async function sendEmailAsync(toEmail, subject, body, ticketId) {
         to: [{ email: toEmail }],
         subject,
         text_body: body,
-        html_body: `<div style="font-family:sans-serif;max-width:600px">${body.replace(/\n/g, "<br>")}</div>`,
+        html_body: `<div style="font-family:sans-serif;max-width:600px">${body.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/\n/g, "<br>")}</div>`,
       }),
     });
     if (!resp.ok) {
