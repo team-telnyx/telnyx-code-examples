@@ -3660,6 +3660,12 @@ examples:
     folder: acp-business-line
 
   - product: voice
+    use_case: acp-voice-intake-agent
+    language: typescript
+    framework: agent-control-plane
+    folder: acp-voice-intake-agent
+
+  - product: voice
     use_case: phone-identity-voice-agent
     language: nodejs
     framework: express

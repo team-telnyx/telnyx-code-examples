@@ -3,8 +3,8 @@
   "description": "Production-ready code examples for Telnyx AI Communications Infrastructure.",
   "homepage": "https://developers.telnyx.com",
   "repository": "https://github.com/team-telnyx/telnyx-code-examples",
-  "generated_at": "2026-12-01T18:03:34Z",
-  "example_count": 601,
+  "generated_at": "2026-12-02T18:34:26Z",
+  "example_count": 603,
   "examples": [
     {
       "folder": "route-phone-calls-to-ai-agent-python",
@@ -5369,6 +5369,15 @@
       "language": "acp",
       "framework": "agent-control-plane",
       "url": "https://github.com/team-telnyx/telnyx-code-examples/tree/main/acp-business-line"
+    },
+    {
+      "folder": "acp-voice-intake-agent",
+      "title": "Run a GP surgery phone intake agent on the Telnyx Agents SDK",
+      "description": "A voice agent that answers a surgery's phone line and runs a scripted patient intake (name, date of birth, postcode, emergency screening, symptom onset) on the Agent Control Plane, with Kimi-K2.6, Deepgram Flux and a British Telnyx Ultra voice.",
+      "product": "voice",
+      "language": "typescript",
+      "framework": "agent-control-plane",
+      "url": "https://github.com/team-telnyx/telnyx-code-examples/tree/main/acp-voice-intake-agent"
     },
     {
       "folder": "phone-identity-voice-agent-nodejs",

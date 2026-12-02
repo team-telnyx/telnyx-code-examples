@@ -1,0 +1,20 @@
+{
+  "name": "acp-voice-intake-agent",
+  "kind": "code",
+  "model": "moonshotai/Kimi-K2.6",
+  "entry": "src/index.ts",
+  "channels": [],
+  "tools": [],
+  "voice": {
+    "greeting": "Hello there. I'm Sam, an AI from Meadowbank Surgery. How can I help you today?",
+    "stt": {
+      "eotThreshold": 0.8,
+      "eagerEotThreshold": 0.5,
+      "eotTimeoutMs": 2000
+    },
+    "tts": {
+      "voice": "Telnyx.Ultra.1e9b9b3d-d2ce-4cac-9d05-bc36a63fa28e"
+    }
+  },
+  "secrets": []
+}
