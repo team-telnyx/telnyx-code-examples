@@ -414,8 +414,8 @@ button { font: inherit; color: inherit; }
 .btn.primary:hover { background: #12efb6; }
 
 /* ═══════════════════════════ Right · context ═══════════════════════════ */
-.right { background: var(--panel-2); }
-.right .scroll { padding: 14px; display: grid; gap: 10px; align-content: start; }
+.right { background: var(--panel-2); overflow: hidden; }
+.right .scroll { padding: 14px; display: grid; gap: 10px; align-content: start; overflow-y: auto; }
 .card {
   background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-lg);
   box-shadow: var(--shadow-1);
@@ -479,8 +479,12 @@ button { font: inherit; color: inherit; }
 .carrier { font-size: 11px; color: var(--text-3); font-weight: 500; }
 
 /* AI reasoning */
-.ai-card { overflow: hidden; }
-.ai-card .card-h { padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.ai-card { display: flex; flex-direction: column; overflow: hidden; }
+.ai-card .card-h { padding-bottom: 12px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+.ai-card .steps { overflow-y: auto; max-height: 50vh; scrollbar-width: thin; scrollbar-color: var(--border-2) transparent; }
+.ai-card .steps::-webkit-scrollbar { width: 8px; }
+.ai-card .steps::-webkit-scrollbar-thumb { background: var(--border-2); border-radius: 8px; border: 2px solid var(--panel); }
+.ai-card .ai-foot { flex-shrink: 0; }
 .ai-title { display: flex; align-items: center; gap: 8px; }
 .ai-mark {
   width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center;
@@ -683,8 +687,8 @@ button { font: inherit; color: inherit; }
   .workspace { grid-template-columns: 1fr; }
   .panel + .panel { border-left: 0; border-top: 1px solid var(--border); }
   .left .scroll { max-height: 320px; }
-  .scroll { overflow: visible; }
-  .left .scroll { overflow-y: auto; }
+  .scroll { overflow-y: auto; }
+  .right .scroll { max-height: 50vh; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
@@ -765,10 +769,6 @@ button { font: inherit; color: inherit; }
       <div class="scroll">
         <ul class="tickets" id="tickets" role="listbox" aria-label="Tickets"></ul>
       </div>
-      <div class="left-foot">
-        <div><div class="stat-k">Avg. resolution</div><div class="stat-v" id="statAvg">6.8s</div></div>
-        <div><div class="stat-k">Resolved by AI</div><div class="stat-v" id="statRate">94%<small>↑ 3%</small></div></div>
-      </div>
     </aside>
 
     <!-- ═══════════════ Center · thread ═══════════════ -->
@@ -786,10 +786,7 @@ button { font: inherit; color: inherit; }
       <div class="scroll">
         <div class="thread" id="thread"></div>
       </div>
-      <div class="composer" id="composer">
-        <div class="ai-state"><span class="dotlive"></span><span id="composerText">AI agent is handling this ticket</span></div>
-        <button class="btn"><svg><use href="#i-hand"/></svg>Take over</button>
-      </div>
+      <div class="composer" id="composer" style="display:none"></div>
     </main>
 
     <!-- ═══════════════ Right · context ═══════════════ -->
@@ -1251,12 +1248,6 @@ button { font: inherit; color: inherit; }
       thread.insertAdjacentHTML("beforeend", `<div class="sys-event"><span class="chip">${svg("i-check-circle")}Resolved by <b>AI Agent</b> in <b class="tnum">${tk.elapsed.toFixed(1)}s</b> · no human needed</span></div>`);
     } else if (tk.status !== "done" && ev) ev.remove();
 
-    const composer = $("composer");
-    composer.classList.toggle("idle", tk.status === "done");
-    $("composerText").textContent =
-      tk.status === "done" ? "Resolved automatically · customer will receive a CSAT survey"
-      : tk.status === "new" ? "Queued for AI agent…"
-      : "AI agent is handling this ticket";
   }
 
   /* ═══════════════════════════ Right: context ═══════════════════════════ */
@@ -1388,7 +1379,6 @@ button { font: inherit; color: inherit; }
       <div class="empty-title">${mode === "live" ? "No tickets yet" : "Select a ticket"}</div>
       <div>${mode === "live" ? "Send an email to get started" : "Choose a ticket from the inbox"}</div>
     </div>`;
-    $("composer").style.display = "none";
     $("customerCard").innerHTML = `<div class="card-h"><span class="card-t">Customer</span></div><div class="card-b" style="color:var(--text-3);font-size:12.5px;padding:20px 14px">No ticket selected</div>`;
     $("orderCard").innerHTML = `<div class="card-h"><span class="card-t">Order</span></div><div class="card-b" style="color:var(--text-3);font-size:12.5px;padding:20px 14px">No ticket selected</div>`;
     $("steps").innerHTML = `<li class="ai-empty">No ticket selected</li>`;
@@ -1399,7 +1389,6 @@ button { font: inherit; color: inherit; }
 
   function renderSelected(full) {
     if (!sel()) { renderEmpty(); return; }
-    $("composer").style.display = "";
     renderThread(full);
     renderCustomer(full);
     renderOrder(full);
@@ -1411,6 +1400,7 @@ button { font: inherit; color: inherit; }
   function switchMode(newMode) {
     if (mode === newMode) return;
     mode = newMode;
+    try { localStorage.setItem("ecom-mode", mode); } catch {}
     document.querySelector(".app").classList.toggle("live-mode", mode === "live");
     $("demoBtn").classList.toggle("active", mode === "demo");
     $("liveBtn").classList.toggle("active", mode === "live");
@@ -1504,14 +1494,8 @@ button { font: inherit; color: inherit; }
     if (tk.running) ensureLoop();
   }
 
-  /* Server scenario key mapping */
-  const SERVER_SCENARIO = { damaged: "damaged_item", size: "wrong_size", late: "late_delivery", return: "return_request", promo: "promo_code" };
-
   document.querySelectorAll(".sbtn[data-scenario]").forEach((b) => b.addEventListener("click", () => {
     runScenario(b.dataset.scenario);
-    /* Also trigger server-side processing (fire-and-forget for API persistence) */
-    const serverId = SERVER_SCENARIO[b.dataset.scenario];
-    if (serverId) fetch("/api/demo/trigger", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scenario: serverId }) }).catch(() => {});
   }));
   $("resetBtn").addEventListener("click", () => {
     seed(); toast("Demo reset");
@@ -1571,6 +1555,7 @@ button { font: inherit; color: inherit; }
     switch (type) {
       case "ticket.created": {
         if (liveTicketMap[ticketId]) break;  // already tracked
+        if (d.demo) break;  // demo scenario — handled client-side, don't switch to live
         const tk = makeLiveTicket(ticketId, d);
         if (mode !== "live") switchMode("live");
         selectedId = tk.id;
@@ -1803,12 +1788,6 @@ button { font: inherit; color: inherit; }
     if (tk.status === "done" && !ev) {
       thread.insertAdjacentHTML("beforeend", `<div class="sys-event"><span class="chip">${svg("i-check-circle")}Resolved by <b>AI Agent</b> in <b class="tnum">${tk.elapsed.toFixed(1)}s</b></span></div>`);
     }
-    const composer = $("composer");
-    composer.classList.toggle("idle", tk.status === "done");
-    $("composerText").textContent =
-      tk.status === "done" ? "Resolved automatically"
-      : tk.status === "new" ? "Queued for AI agent…"
-      : "AI agent is handling this ticket";
   };
 
   const origRenderCustomer = renderCustomer;
@@ -1960,10 +1939,82 @@ button { font: inherit; color: inherit; }
     }
   });
 
-  /* Check live status on load */
+  /* Check live status on load + restore mode + hydrate existing tickets */
   fetch("/api/live/status").then(r => r.json()).then(d => {
     if (d.available) liveBtn.disabled = false;
   }).catch(() => {});
+
+  (async function hydrateExisting() {
+    try {
+      const resp = await fetch("/api/tickets");
+      if (!resp.ok) return;
+      const { tickets: serverTickets } = await resp.json();
+      // Only hydrate live (non-demo) tickets that have a customer_email
+      const liveOnes = serverTickets.filter(t => t.customer_email);
+      for (const st of liveOnes) {
+        if (liveTicketMap[st.id]) continue; // already tracked via SSE
+        // Fetch full ticket detail
+        const detResp = await fetch(`/api/tickets/${st.id}`);
+        if (!detResp.ok) continue;
+        const { ticket: full, emails, steps } = await detResp.json();
+        const cust = {
+          name: full.customer_name || "Unknown",
+          email: full.customer_email || "",
+          tier: full.customer_tier || "Member",
+          since_year: full.customer_since_year || "—",
+          total_orders: full.customer_total_orders || 0,
+          ltv: full.customer_ltv || "—",
+        };
+        const order = full.product_name ? {
+          id: full.order_id, product_name: full.product_name, product_image: full.product_image,
+          price: full.order_price, status: full.order_status, tracking_number: full.tracking_number,
+          ordered_at: full.ordered_at, delivered_at: full.delivered_at,
+          variant: full.order_variant, gradient: full.order_gradient, icon: full.order_icon,
+        } : null;
+        const tk = makeLiveTicket(st.id, { customer: cust, order, ticket: st });
+        // Populate emails
+        const ld = liveDataStore[tk.id];
+        for (const em of emails) {
+          ld.emails.push({ ...em, dir: em.direction === "inbound" ? "inbound" : "outbound" });
+        }
+        // Populate steps
+        for (const s of steps) {
+          if (s.step_type === "thinking") ld.steps.push({ type: "thinking", content: s.content, done: true });
+          else if (s.step_type === "tool_call") ld.steps.push({ type: "tool_call", tool: s.tool_name, input: s.tool_input ? JSON.parse(s.tool_input) : {}, done: true });
+          else if (s.step_type === "tool_result") {
+            // Mark last tool_call done with result
+            for (let i = ld.steps.length - 1; i >= 0; i--) {
+              if (ld.steps[i].type === "tool_call" && !ld.steps[i].result) {
+                ld.steps[i].result = s.tool_output ? JSON.parse(s.tool_output) : {};
+                break;
+              }
+            }
+          } else if (s.step_type === "error") ld.steps.push({ type: "error", content: s.content, done: true });
+        }
+        tk.stepIndex = ld.steps.length - 1;
+        tk.stepDone = ld.steps.length - 1;
+        // Set ticket status
+        if (full.status === "resolved") {
+          tk.status = "done";
+          tk.outbound = ld.emails.some(e => e.dir === "outbound") ? "sent" : null;
+          if (full.response_ms) tk.elapsed = full.response_ms / 1000;
+        } else if (full.status === "processing") {
+          tk.status = "proc";
+        }
+        ld.subject = full.subject || "(no subject)";
+      }
+      // Restore live mode only if there are actual live tickets to show
+      const saved = localStorage.getItem("ecom-mode");
+      if (saved === "live" && liveOnes.length > 0) {
+        switchMode("live");
+      } else {
+        renderList(true);
+        renderSelected(true);
+      }
+    } catch (err) {
+      console.error("[hydrate]", err);
+    }
+  })();
 
   /* SSE connection — drives live mode rendering */
   try {

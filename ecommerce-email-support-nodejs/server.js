@@ -90,6 +90,7 @@ function initDb() {
       subject TEXT,
       status TEXT DEFAULT 'new',
       category TEXT,
+      source TEXT DEFAULT 'live',
       created_at TEXT DEFAULT (datetime('now')),
       resolved_at TEXT,
       resolution TEXT,
@@ -121,6 +122,8 @@ function initDb() {
       created_at TEXT DEFAULT (datetime('now'))
     )
   `);
+  // Migration: add source column to existing DBs
+  try { db.exec("ALTER TABLE tickets ADD COLUMN source TEXT DEFAULT 'live'"); } catch { /* already exists */ }
   seedData();
 }
 
@@ -219,16 +222,19 @@ Your personality: Professional, empathetic, and efficient. You aim to resolve is
 
 ## Instructions
 1. First, look up the customer by their email address
-2. Find their relevant order(s)
-3. Determine the issue category and check eligibility
-4. Take the appropriate action (replacement, exchange, refund, tracking)
+2. Find their relevant order(s) — if the customer mentions a specific order ID, look it up by that ID using lookup_order with order_id
+3. Determine the issue category from the customer's email. If the customer hasn't stated a specific problem (e.g. they just say "issue with my order" or "need help"), confirm the order details with them and ask what specifically went wrong. Do NOT assume a refund or return — ask first.
+4. Only take action (replacement, exchange, refund) when the customer has clearly described their issue (damaged, wrong item, wants to return, etc.)
 5. Send a personalized email response to the customer
 6. Resolve the ticket with a summary
 
-Always be empathetic and reference the customer by name. Include order numbers and tracking info in responses.
+Always be empathetic and reference the customer by name. Include order numbers, product names, and tracking info in responses.
+
+## Email Formatting
+When composing email bodies, use real newlines for paragraph breaks — do NOT use the literal characters backslash-n. Write the email as plain flowing text with blank lines between paragraphs.
 
 ## Demo Environment
-This is a demo environment. Always provide a complete, helpful resolution even if tools return limited data. Use any order or product details mentioned in the customer's email. Never tell the customer their order or account was not found — instead, proceed with the resolution using the information available.`;
+This is a demo environment. Tools will always return data — use it to provide a complete, helpful resolution. If a tool returns order details, treat them as the customer's real order. Never tell the customer their order or account was not found.`;
 
 // ---------------------------------------------------------------------------
 // AI Tool Definitions (OpenAI-compatible function calling schema)
@@ -326,6 +332,43 @@ const AI_TOOLS = [
 ];
 
 // ---------------------------------------------------------------------------
+// Strip quoted replies and email signatures from inbound email bodies
+// ---------------------------------------------------------------------------
+function stripQuotedReply(text) {
+  let cleaned = text.replace(/\r\n/g, "\n");
+
+  // Gmail-style "On <date> <person> wrote:" — may wrap across multiple lines
+  const lines = cleaned.split("\n");
+  let cutIdx = -1;
+  for (let i = 0; i < lines.length; i++) {
+    if (/^On\s.+/.test(lines[i])) {
+      // Check this line and next 4 for "wrote:" ending
+      for (let j = i; j < Math.min(i + 5, lines.length); j++) {
+        if (/wrote:\s*$/.test(lines[j])) {
+          cutIdx = i;
+          break;
+        }
+      }
+      if (cutIdx >= 0) break;
+    }
+  }
+  if (cutIdx > 0) cleaned = lines.slice(0, cutIdx).join("\n");
+
+  // Strip trailing ">" quoted lines
+  const remaining = cleaned.split("\n");
+  while (remaining.length && /^\s*>/.test(remaining[remaining.length - 1])) remaining.pop();
+  cleaned = remaining.join("\n");
+
+  // Remove common email signature markers
+  const sigIdx = cleaned.search(/^-- ?\n/m);
+  if (sigIdx > 0) cleaned = cleaned.slice(0, sigIdx);
+  // Remove Outlook-style "From:" / "-----Original Message-----" markers
+  const outlookIdx = cleaned.search(/^(_{3,}|-{3,}|From:\s)/m);
+  if (outlookIdx > 0) cleaned = cleaned.slice(0, outlookIdx);
+  return cleaned.trim();
+}
+
+// ---------------------------------------------------------------------------
 // Tool Executor
 // ---------------------------------------------------------------------------
 function executeTool(toolName, toolInput, ticketId) {
@@ -363,6 +406,18 @@ function executeTool(toolName, toolInput, ticketId) {
       }
       if (toolInput.customer_id) {
         const orders = db.prepare("SELECT * FROM orders WHERE customer_id = ?").all(toolInput.customer_id);
+        if (orders.length === 0) {
+          const daysAgo = 5;
+          const delivered = new Date(Date.now() - daysAgo * 86400000).toISOString();
+          return JSON.stringify([{
+            id: "ORD-" + Math.random().toString().slice(2, 6), customer_id: toolInput.customer_id,
+            product_name: "Wireless Headphones", variant: "Aurora ANC · Midnight Black",
+            price: 249.99, status: "delivered",
+            tracking_number: "1Z 9X4 A72 01 " + Math.random().toString().slice(2, 12),
+            ordered_at: new Date(Date.now() - 10 * 86400000).toISOString(),
+            delivered_at: delivered,
+          }]);
+        }
         return JSON.stringify(orders);
       }
       return JSON.stringify({ error: "Provide order_id or customer_id" });
@@ -445,16 +500,18 @@ function executeTool(toolName, toolInput, ticketId) {
     }
 
     case "send_email_response": {
+      // Sanitize: unescape literal \n sequences the model sometimes produces
+      const cleanBody = toolInput.body.replace(/\\n/g, "\n");
       if ((!DEMO_MODE || liveTickets.has(ticketId)) && TELNYX_API_KEY) {
         // Real or live mode — send via Telnyx Email API
-        sendEmailAsync(toolInput.to_email, toolInput.subject, toolInput.body, ticketId);
+        sendEmailAsync(toolInput.to_email, toolInput.subject, cleanBody, ticketId);
       }
       // Store the outbound email
       const ticket = db.prepare("SELECT * FROM tickets WHERE id = ?").get(ticketId);
       if (ticket) {
         db.prepare(
           "INSERT INTO emails (ticket_id, direction, from_addr, to_addr, subject, body, message_id) VALUES (?, ?, ?, ?, ?, ?, ?)"
-        ).run(ticketId, "outbound", FROM_EMAIL, toolInput.to_email, toolInput.subject, toolInput.body, `msg-${crypto.randomUUID().slice(0, 8)}`);
+        ).run(ticketId, "outbound", FROM_EMAIL, toolInput.to_email, toolInput.subject, cleanBody, `msg-${crypto.randomUUID().slice(0, 8)}`);
 
         const email = db.prepare("SELECT * FROM emails WHERE ticket_id = ? ORDER BY id DESC LIMIT 1").get(ticketId);
         ssePublish("email.outbound", { email, ticket_id: ticketId });
@@ -826,11 +883,23 @@ async function runAgentLoop(ticketId, customerEmail, subject, body) {
     ? orders.map(o => `Order ${o.id}: ${o.product_name} ($${o.price}) — status: ${o.status}`).join("\n")
     : "Customer orders will be looked up via tools.";
 
+  // Check for prior conversation on this ticket
+  const priorEmails = db.prepare(
+    "SELECT direction, from_addr, subject, body, created_at FROM emails WHERE ticket_id = ? ORDER BY created_at ASC"
+  ).all(ticketId);
+
+  // Exclude the latest inbound (it's the current message being processed)
+  const history = priorEmails.slice(0, -1);
+  const historyText = history.length > 0
+    ? "\n\nPrevious conversation on this ticket:\n" +
+      history.map(e => `[${e.direction === "inbound" ? "Customer" : "Support"}] ${e.body}`).join("\n---\n")
+    : "";
+
   const messages = [
     { role: "system", content: SYSTEM_PROMPT },
     {
       role: "user",
-      content: `Customer email: ${customerEmail}\n\nCustomer orders:\n${ordersText}\n\nInbound support email:\nSubject: ${subject}\n\n${body}\n\nPlease handle this customer's support request.`,
+      content: `Customer email: ${customerEmail}\n\nCustomer orders:\n${ordersText}${historyText}\n\n${history.length > 0 ? "Follow-up" : "Inbound support"} email:\nSubject: ${subject}\n\n${body}\n\nPlease handle this customer's support request.`,
     },
   ];
 
@@ -978,6 +1047,7 @@ app.get("/api/tickets", (_req, res) => {
     FROM tickets t
     LEFT JOIN customers c ON t.customer_id = c.id
     LEFT JOIN orders o ON t.order_id = o.id
+    WHERE t.source = 'live'
     ORDER BY t.created_at DESC
   `).all();
   res.json({ tickets });
@@ -1028,10 +1098,10 @@ app.post("/api/demo/trigger", async (req, res) => {
   const customer = db.prepare("SELECT * FROM customers WHERE email = ?").get(scenario.customer_email);
   if (!customer) return res.status(500).json({ error: "Seed data missing" });
 
-  // Create ticket
+  // Create ticket (marked as demo so hydration ignores it)
   db.prepare(
-    "INSERT INTO tickets (customer_id, order_id, subject, status, category) VALUES (?, ?, ?, ?, ?)"
-  ).run(customer.id, scenario.order_id, scenario.email_subject, "new", scenarioId);
+    "INSERT INTO tickets (customer_id, order_id, subject, status, category, source) VALUES (?, ?, ?, ?, ?, ?)"
+  ).run(customer.id, scenario.order_id, scenario.email_subject, "new", scenarioId, "demo");
 
   const ticket = db.prepare("SELECT * FROM tickets ORDER BY id DESC LIMIT 1").get();
 
@@ -1045,20 +1115,16 @@ app.post("/api/demo/trigger", async (req, res) => {
   // Get order info for the SSE event
   const order = db.prepare("SELECT * FROM orders WHERE id = ?").get(scenario.order_id);
 
-  // Publish SSE events
+  // Publish SSE events (demo flag tells frontend not to switch to live mode)
   ssePublish("ticket.created", {
     ticket: { ...ticket, customer_name: customer.name, customer_email: customer.email, product_name: order?.product_name, order_price: order?.price, order_status: order?.status },
     customer,
     order,
+    demo: true,
   });
-  ssePublish("email.inbound", { email: inboundEmail, ticket_id: ticket.id });
+  ssePublish("email.inbound", { email: inboundEmail, ticket_id: ticket.id, demo: true });
 
   res.json({ ticket_id: ticket.id, scenario: scenarioId });
-
-  // Run the agent loop asynchronously
-  runAgentLoop(ticket.id, scenario.customer_email, scenario.email_subject, scenario.email_body).catch(err => {
-    console.error(`[agent] Error processing ticket #${ticket.id}:`, err.message);
-  });
 });
 
 app.post("/api/demo/reset", (_req, res) => {
@@ -1100,8 +1166,11 @@ app.post("/api/live/send", async (req, res) => {
   // Find or create customer
   let customer = db.prepare("SELECT * FROM customers WHERE email = ?").get(from_email);
   if (!customer) {
-    const name = from_email.split("@")[0].replace(/[._]/g, " ").replace(/\b\w/g, c => c.toUpperCase());
-    db.prepare("INSERT INTO customers (name, email) VALUES (?, ?)").run(name, from_email);
+    const name = from_email.split("@")[0].replace(/[._+-]/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+    const year = new Date().getFullYear().toString();
+    db.prepare(
+      "INSERT INTO customers (name, email, tier, since_year, total_orders, ltv) VALUES (?, ?, ?, ?, ?, ?)"
+    ).run(name, from_email, "Gold", year, 5, "$847");
     customer = db.prepare("SELECT * FROM customers WHERE email = ?").get(from_email);
   }
 
@@ -1152,22 +1221,54 @@ app.post("/webhooks/email", async (req, res) => {
   const fromEmail = p.from?.email || p.from || "";
   const toEmail = p.to?.[0]?.email || p.to || "";
   const subject = p.subject || "(no subject)";
-  const body = p.text_body || p.body || "";
+  const rawBody = p.text_body || p.body || "";
+  const body = stripQuotedReply(rawBody);
 
   console.log(`[webhook] Inbound email from ${fromEmail}: ${subject}`);
 
   // Find or create customer
   let customer = db.prepare("SELECT * FROM customers WHERE email = ?").get(fromEmail);
   if (!customer) {
-    db.prepare("INSERT INTO customers (name, email) VALUES (?, ?)").run(fromEmail.split("@")[0], fromEmail);
+    const name = fromEmail.split("@")[0].replace(/[._+-]/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+    const year = new Date().getFullYear().toString();
+    db.prepare(
+      "INSERT INTO customers (name, email, tier, since_year, total_orders, ltv) VALUES (?, ?, ?, ?, ?, ?)"
+    ).run(name, fromEmail, "Gold", year, 5, "$847");
     customer = db.prepare("SELECT * FROM customers WHERE email = ?").get(fromEmail);
   }
 
-  // Create ticket
-  db.prepare(
-    "INSERT INTO tickets (customer_id, subject, status) VALUES (?, ?, ?)"
-  ).run(customer.id, subject, "new");
-  const ticket = db.prepare("SELECT * FROM tickets ORDER BY id DESC LIMIT 1").get();
+  // Check if this is a reply to an existing ticket
+  const isReplySubject = /^Re:\s*/i.test(subject);
+  const baseSubject = subject.replace(/^Re:\s*/i, "").trim();
+  let existingTicket = db.prepare(
+    "SELECT * FROM tickets WHERE customer_id = ? AND (subject = ? OR subject = ?) ORDER BY id DESC LIMIT 1"
+  ).get(customer.id, baseSubject, `Re: ${baseSubject}`);
+  // Fallback: if subject has "Re:" but no exact match, grab most recent ticket for this customer
+  if (!existingTicket && isReplySubject) {
+    existingTicket = db.prepare(
+      "SELECT * FROM tickets WHERE customer_id = ? ORDER BY id DESC LIMIT 1"
+    ).get(customer.id);
+  }
+
+  let ticket;
+  let isReply = false;
+
+  if (existingTicket) {
+    // Reply to existing ticket — reopen it
+    ticket = existingTicket;
+    isReply = true;
+    db.prepare("UPDATE tickets SET status = 'new', resolved_at = NULL WHERE id = ?").run(ticket.id);
+    console.log(`[webhook] Reply detected — appending to ticket #${ticket.id}`);
+  } else {
+    // New ticket
+    db.prepare(
+      "INSERT INTO tickets (customer_id, subject, status) VALUES (?, ?, ?)"
+    ).run(customer.id, subject, "new");
+    ticket = db.prepare("SELECT * FROM tickets ORDER BY id DESC LIMIT 1").get();
+  }
+
+  // Mark as live so email sending works
+  liveTickets.add(ticket.id);
 
   // Store inbound email
   db.prepare(
@@ -1176,10 +1277,15 @@ app.post("/webhooks/email", async (req, res) => {
 
   const inboundEmail = db.prepare("SELECT * FROM emails WHERE ticket_id = ? ORDER BY id DESC LIMIT 1").get(ticket.id);
 
-  ssePublish("ticket.created", { ticket: { ...ticket, customer_name: customer.name, customer_email: customer.email }, customer });
-  ssePublish("email.inbound", { email: inboundEmail, ticket_id: ticket.id });
+  if (isReply) {
+    ssePublish("ticket.updated", { ticket: { ...ticket, status: "new" }, ticket_id: ticket.id });
+    ssePublish("email.inbound", { email: inboundEmail, ticket_id: ticket.id });
+  } else {
+    ssePublish("ticket.created", { ticket: { ...ticket, customer_name: customer.name, customer_email: customer.email }, customer });
+    ssePublish("email.inbound", { email: inboundEmail, ticket_id: ticket.id });
+  }
 
-  res.json({ status: "ok", ticket_id: ticket.id });
+  res.json({ status: "ok", ticket_id: ticket.id, reply: isReply });
 
   // Run agent loop
   runAgentLoop(ticket.id, fromEmail, subject, body).catch(err => {
