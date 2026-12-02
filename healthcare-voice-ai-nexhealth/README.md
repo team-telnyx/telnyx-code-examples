@@ -17,24 +17,22 @@ The front-desk page is a demonstration UI, not a replacement for an EHR UI.
 
 ```mermaid
 flowchart LR
-    P[Patient phone] --> N[Telnyx phone number]
-    N --> T[TeXML voice application]
-    T --> A[Telnyx AI Assistant]
-    A --> E[Edge Compute app]
-    E --> L[Patient lookup or create]
-    E --> S[Available slots]
-    E --> B[Create appointment]
-    L --> X[NexHealth sandbox API]
-    S --> X
-    B --> X
-    E --> M[Telnyx SMS API]
-    M --> P
-    P --> W[Telnyx messaging webhook]
-    W --> D[Front-desk inbox]
-    D --> M
+    P[Patient phone] <--> N[Telnyx phone number]
+    N <--> T[TeXML voice application]
+    T <--> A[Telnyx AI Assistant]
+    A <--> E[Edge Compute app]
+    E <--> L[Patient lookup or create]
+    E <--> S[Available slots]
+    E <--> B[Create appointment]
+    L <--> X[NexHealth sandbox API]
+    S <--> X
+    B <--> X
+    E <--> M[Telnyx SMS API]
+    M <--> P
+    E --> D[Front-desk inbox\nserved by Edge Compute]
 ```
 
-TeXML is the telephony bridge between the number and assistant. The assistant is the conversation engine. Edge Compute is the application layer that keeps NexHealth credentials out of the assistant prompt and exposes narrowly scoped tools.
+TeXML is the telephony bridge between the number and assistant. The assistant is the conversation engine. Edge Compute is the application layer that keeps NexHealth credentials out of the assistant prompt and exposes narrowly scoped tools. The lookup, availability, and booking tools are called sequentially and only when needed; their responses return to the assistant, which continues the live voice conversation. The front-desk inbox is served by the same Edge Compute application in this demo, while SMS is a separate two-way messaging path.
 
 ## What is real and what is synthetic
 
