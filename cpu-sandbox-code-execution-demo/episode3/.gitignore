@@ -1,3 +1,6 @@
 # Episode 3 artifact: downloaded from the live sandbox by the download-chart beat.
 # Regenerate it any time by running the beats in EPISODE_3.md.
 chart.svg
+
+# Episode 3 verbose run log from run_episode3.py (full CLI transcript).
+run_episode3.log

@@ -203,3 +203,48 @@ def test_query_worker_unreachable(tmp_path):
     proc = run(QUERY, f"http://127.0.0.1:{port}/value")
     assert proc.returncode == 2
     assert "worker not reachable" in proc.stderr
+
+
+def test_run_episode3_query_parsing():
+    r3 = load("run_episode3")
+    out = (
+        "worker pid=565 start_ticks=6465 boot_id=0b36d2f7-e54b\u2026\n"
+        "in-memory counter=2  server started 2026-12-03T21:36:04+00:00\n"
+        "/proc identity: SAME PROCESS (pid, start_ticks, boot_id all match)\n"
+        "identity file (written at start): matches live process\n"
+    )
+    q = r3.parse_query(out)
+    assert q["pid"] == 565 and q["start_ticks"] == 6465
+    assert q["boot_id"] == "0b36d2f7-e54b" and q["counter"] == 2
+    assert q["same_proc"] is True and q["file_match"] is True
+    assert r3.identity_key(q) == (565, 6465, "0b36d2f7-e54b")
+
+
+def test_run_episode3_get_and_gap_parsing():
+    r3 = load("run_episode3")
+    paused = r3.parse_get("State          paused\nPause reason   customer\n"
+                          "Expires        -\nRemaining      578\n")
+    assert paused["state"] == "paused"
+    running = r3.parse_get("State          running\nExpires        Dec 3, 2026, 21:38\n")
+    assert running["state"] == "running"
+    assert running["expires"] == "Dec 3, 2026, 21:38"
+    gap = r3.heartbeat_gap(["ts=10 counter=0", "ts=12 counter=1",
+                            "ts=31 counter=1", "ts=33 counter=2"])
+    assert gap == 19
+    assert r3.heartbeat_gap(["ts=10 counter=0"]) is None
+
+
+def test_run_episode3_name_validation():
+    r3 = load("run_episode3")
+    assert r3.valid_name("ep3-demo")
+    assert r3.valid_name("ep3-demo-b.v2")
+    assert not r3.valid_name("has space")
+    assert not r3.valid_name("")
+    assert not r3.valid_name("-leading-dash")
+
+
+def test_run_episode3_redaction(monkeypatch):
+    r3 = load("run_episode3")
+    monkeypatch.setenv("TELNYX_API_KEY", "sk-test-secret-123")
+    assert "sk-test-secret-123" not in r3.redact("key: sk-test-secret-123 end")
+    assert r3.redact("nothing to hide") == "nothing to hide"

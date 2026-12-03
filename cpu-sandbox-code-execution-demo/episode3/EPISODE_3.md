@@ -41,9 +41,24 @@ the agent's workspace.
 | `ep3_chart.py` | in sandbox, exec beat 5 (and bonus beat 13) | Turn 2: check-first pandas, cross-check, render `chart.svg` |
 | `ep3_worker.py` | in sandbox, background | In-memory worker: counter + heartbeat + identity, HTTP on 127.0.0.1:8080 |
 | `ep3_query.py` | in sandbox, inspect beats | Reads the worker's live in-memory state and verifies its identity from /proc |
-| `test_episode3.py` | host | 14 local tests (`pytest episode3/test_episode3.py`) |
+| `run_episode3.py` | host | Interactive scripted take (see below): real CLI ops, 2 press-Enter checkpoints, concise summaries, full log |
+| `test_episode3.py` | host | Local tests (`pytest episode3/test_episode3.py`) |
 
 `chart.svg` is a generated artifact and git-ignored (same policy as Episode 1's `result.json`).
+
+## Scripted take (optional): run_episode3.py
+
+If you'd rather drive the episode with one command — still fully live:
+
+```
+python3 episode3/run_episode3.py
+```
+
+- Adopts an existing `ep3-demo` (skips what you already did: uploads, pip) or creates a fresh one; safe to start after Demo A beats 1–3.
+- Runs Exec 1, waits at `[checkpoint 1/2]` (before Exec 2 — the "will it reinstall?" beat), starts a fresh worker with the Before-pause summary, pauses the sandbox and verifies exec is refused (409), then waits at `[checkpoint 2/2]` — talk as long as you like while it is frozen — resumes, verifies the SAME process (pid/start_ticks/boot_id) and that the counter continued, downloads `episode3/chart.svg`, and terminates.
+- Ctrl-C never destroys the sandbox; it prints the exact cleanup command instead.
+- Full verbose log for debugging: `episode3/run_episode3.log` (git-ignored); the terminal output is short and phone-readable.
+- Flags: `--keep` (skip terminate), `--name`, `--dry-run`, `--cli /path/to/telnyx-edge`.
 
 Prereqs: `telnyx-edge` >= 0.7.3 (their install), authenticated (`telnyx-edge auth status`), and run all commands from the `cpu-sandbox-code-execution-demo/` folder.
 
