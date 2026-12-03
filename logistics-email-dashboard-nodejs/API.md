@@ -65,6 +65,58 @@ Server configuration (safe for client).
 
 ---
 
+### `GET /api/live/status`
+
+Live mode availability and inbox details.
+
+**Response:**
+
+```json
+{
+  "available": true,
+  "from_email": "inbox-abc123@shared.msgtelnyx.com",
+  "inbox_address": "inbox-abc123@shared.msgtelnyx.com",
+  "demo_mode": true
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `available` | `boolean` | `true` if `TELNYX_API_KEY` is configured |
+| `from_email` | `string` | Sender address for live emails |
+| `inbox_address` | `string` | Provisioned inbox address (empty if not provisioned) |
+| `demo_mode` | `boolean` | Whether the server is in demo mode |
+
+---
+
+### `POST /api/live/send`
+
+Send real shipment notification emails via Telnyx batch API. Works regardless of `DEMO_MODE` — requires only a valid `TELNYX_API_KEY`.
+
+**Request Body:**
+
+```json
+{
+  "count": 5
+}
+```
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `count` | `number` | `10` | Number of shipments to create and email (1-100) |
+
+**Response:**
+
+```json
+{
+  "sent": 5,
+  "failed": 0,
+  "errors": []
+}
+```
+
+---
+
 ### `GET /api/dashboard`
 
 Full analytics payload for the dashboard.

@@ -109,26 +109,28 @@
   .brand .sub span { color: var(--border-strong); margin: 0 3px; }
   .header-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 
-  .pill-status {
-    display: inline-flex; align-items: center; gap: 7px;
-    height: 26px; padding: 0 10px; border-radius: 999px;
-    font-size: 12px; font-weight: 500; white-space: nowrap;
-    border: 1px solid var(--border); background: var(--surface); color: var(--text-2);
+  .demo-pill, .live-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 28px; padding: 0 12px; border-radius: 999px;
+    font-size: 12px; font-weight: 600; white-space: nowrap;
+    border: 1px solid transparent; cursor: pointer; background: none;
+    transition: background .15s, border-color .15s, color .15s, opacity .15s;
   }
-  .mode-pill { font-weight: 600; border-color: transparent; }
-  .mode-pill[data-mode="demo"] { color: var(--green); background: var(--green-bg); }
-  .mode-pill[data-mode="live"] { color: var(--purple); background: var(--purple-bg); }
-  .mode-pill[data-mode="unknown"] { color: var(--gray); background: var(--gray-bg); }
-  .conn .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); position: relative; flex: none; }
-  .conn[data-state="connecting"] .dot { background: var(--amber); animation: blink 1s ease-in-out infinite; }
-  .conn[data-state="live"] .dot { background: var(--accent); }
-  .conn[data-state="live"] .dot::after {
-    content: ""; position: absolute; inset: -3px; border-radius: 50%;
-    border: 1.5px solid var(--accent); opacity: 0; animation: ping 2s var(--ease) infinite;
-  }
-  .conn[data-state="polling"] .dot { background: var(--amber); }
-  @keyframes ping { 0% { transform: scale(.6); opacity: .9; } 100% { transform: scale(1.9); opacity: 0; } }
-  @keyframes blink { 50% { opacity: .3; } }
+  .demo-pill i, .live-pill i { width: 6px; height: 6px; border-radius: 50%; flex: none; }
+  .demo-pill { color: var(--green); }
+  .demo-pill i { background: var(--green); box-shadow: 0 0 0 3px var(--green-bg); }
+  .demo-pill:hover { background: var(--green-bg); border-color: var(--green); }
+  .demo-pill.active { background: var(--green-bg); border-color: var(--green); }
+  .demo-pill:not(.active) { opacity: .5; }
+  .demo-pill:not(.active):hover { opacity: .75; }
+  .live-pill { color: var(--purple); }
+  .live-pill i { background: var(--purple); box-shadow: 0 0 0 3px var(--purple-bg); }
+  .live-pill:hover:not(:disabled) { background: var(--purple-bg); border-color: var(--purple); }
+  .live-pill.active { background: var(--purple-bg); border-color: var(--purple); }
+  .live-pill:not(.active):not(:disabled) { opacity: .5; }
+  .live-pill:not(.active):not(:disabled):hover { opacity: .75; }
+  .live-pill:disabled { opacity: .35; cursor: not-allowed; }
+  .live-pill:focus-visible, .demo-pill:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-ring); }
 
   /* ───────────────────────── Layout ───────────────────────── */
   main { display: grid; gap: 16px; padding-top: 20px; }
@@ -194,6 +196,16 @@
   .btn[aria-busy="true"] .spinner { display: inline-block; }
   .btn[aria-busy="true"] .icon { display: none; }
   @keyframes spin { to { transform: rotate(360deg); } }
+
+  .live-controls {
+    display: none; padding: 16px 18px; gap: 14px 18px; align-items: flex-end; flex-wrap: wrap;
+  }
+  .live-controls .live-info { font-size: 12.5px; color: var(--text-2); line-height: 1.6; flex: 1 1 240px; }
+  .live-controls .live-info strong { color: var(--text); font-weight: 600; }
+  .live-controls .live-info code { font-family: var(--mono); font-size: 12px; background: var(--surface); padding: 1px 5px; border-radius: 4px; }
+  .live-result { font-size: 13px; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--border); }
+  .live-result .ok { color: var(--green); font-weight: 600; }
+  .live-result .fail { color: var(--red); font-weight: 600; }
 
   .controls-sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 2px; }
   .continuous { display: flex; align-items: flex-end; gap: 12px; }
@@ -429,10 +441,8 @@
       </div>
     </div>
     <div class="header-right">
-      <span class="pill-status mode-pill" id="modePill" data-mode="unknown" aria-label="Mode">—</span>
-      <span class="pill-status conn" id="connPill" data-state="connecting" role="status" aria-live="polite">
-        <span class="dot" aria-hidden="true"></span><span id="connLabel">Connecting</span>
-      </span>
+      <button class="demo-pill active" id="demoBtn"><i></i>Demo Mode</button>
+      <button class="live-pill" id="liveBtn" disabled><i></i>Live Mode</button>
     </div>
   </div>
 </header>
@@ -477,6 +487,19 @@
           </div>
         </div>
       </form>
+      <div class="live-controls" id="liveControls">
+        <div class="live-info" id="liveInfo">Checking inbox...</div>
+        <div class="field">
+          <label for="liveCount">Shipments</label>
+          <input class="input sm" id="liveCount" type="number" inputmode="numeric" min="1" max="100" step="1" value="5">
+        </div>
+        <button class="btn btn-primary" id="liveSendBtn" type="button" aria-busy="false" style="min-width:150px">
+          <span class="spinner" aria-hidden="true"></span>
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg>
+          <span id="liveSendLabel">Send Real Emails</span>
+        </button>
+        <div class="live-result" id="liveResult" style="display:none"></div>
+      </div>
     </section>
 
     <!-- 3 · KPIs -->
@@ -882,26 +905,18 @@
   /* ═══════════════════════════ SSE ═══════════════════════════ */
   let es = null, retries = 0, retryTimer = null;
 
-  function setConn(state) {
-    $("connPill").dataset.state = state;
-    $("connLabel").textContent = { connecting: "Connecting", live: "Live", polling: "Polling" }[state] || state;
-    $("connPill").title = state === "polling" ? `Stream unavailable — polling every ${POLL_MS / 1000}s` : "";
-  }
-
   function connectSSE() {
     clearTimeout(retryTimer);
-    if (!("EventSource" in window)) { setConn("polling"); return; }
+    if (!("EventSource" in window)) return;
     if (es) es.close();
-    setConn(retries ? "polling" : "connecting");
     es = new EventSource("/stream");
-    es.onopen = () => { retries = 0; setConn("live"); };
+    es.onopen = () => { retries = 0; };
     es.onmessage = (e) => {
       let msg; try { msg = JSON.parse(e.data); } catch { return; }
       handleSSE(msg);
     };
     es.onerror = () => {
       es.close(); es = null;
-      setConn("polling");
       const delay = Math.min(30000, 2000 * Math.pow(1.5, retries++));
       retryTimer = setTimeout(connectSSE, delay);
     };
@@ -925,6 +940,9 @@
         break;
       case "simulation.stopped":
         setContinuous(false);
+        break;
+      case "batch.sent":
+        [1500, 4000, 8000].forEach((ms) => setTimeout(loadDashboard, ms));
         break;
     }
     debouncedRefresh();
@@ -1009,21 +1027,68 @@
     }, 4000);
   }
 
+  /* ═══════════════════════════ Mode switching ═══════════════════════════ */
+  let mode = "demo";             // "demo" | "live"
+  let liveAvailable = false;
+
+  function switchMode(newMode) {
+    if (newMode === mode) return;
+    mode = newMode;
+    $("demoBtn").classList.toggle("active", mode === "demo");
+    $("liveBtn").classList.toggle("active", mode === "live");
+    // Show/hide the appropriate control bar
+    $("simForm").style.display = mode === "demo" ? "" : "none";
+    $("liveControls").style.display = mode === "live" ? "flex" : "none";
+  }
+
+  async function checkLiveStatus() {
+    try {
+      const s = await api("GET", "/api/live/status");
+      liveAvailable = !!s?.available;
+      if (liveAvailable) {
+        $("liveBtn").disabled = false;
+        const from = s.inbox_address || s.from_email || "—";
+        $("liveInfo").innerHTML = `<strong>From:</strong> <code>${esc(from)}</code> · Emails are sent via the Telnyx Email API with open/click tracking.`;
+      }
+    } catch { /* live not available */ }
+  }
+
+  $("demoBtn").addEventListener("click", () => switchMode("demo"));
+  $("liveBtn").addEventListener("click", () => { if (liveAvailable) switchMode("live"); });
+
+  $("liveSendBtn").addEventListener("click", async () => {
+    const countInput = $("liveCount");
+    const n = Math.floor(Number(countInput.value));
+    if (!Number.isFinite(n) || n < 1 || n > 100) {
+      countInput.setAttribute("aria-invalid", "true");
+      toast("Count must be between 1 and 100", "error");
+      return;
+    }
+    countInput.setAttribute("aria-invalid", "false");
+    const btn = $("liveSendBtn");
+    btn.disabled = true; btn.setAttribute("aria-busy", "true");
+    $("liveSendLabel").textContent = "Sending...";
+    $("liveResult").style.display = "none";
+    try {
+      const r = await api("POST", "/api/live/send", { count: n });
+      const sent = num(r?.sent); const failed = num(r?.failed);
+      $("liveResult").innerHTML = `<span class="ok">${nf.format(sent)} sent</span>${failed ? ` · <span class="fail">${nf.format(failed)} failed</span>` : ""}`;
+      $("liveResult").style.display = "";
+      toast(`Sent ${nf.format(sent)} real email${sent === 1 ? "" : "s"} via Telnyx`, "success");
+      [1500, 4000, 8000].forEach((ms) => setTimeout(loadDashboard, ms));
+    } catch (err) {
+      toast(`Live send failed: ${err.message}`, "error");
+    } finally {
+      btn.disabled = false; btn.setAttribute("aria-busy", "false");
+      $("liveSendLabel").textContent = "Send Real Emails";
+    }
+  });
+
   /* ═══════════════════════════ Init ═══════════════════════════ */
   async function init() {
-    try {
-      const cfg = await api("GET", "/api/config");
-      const demo = !!cfg?.demo_mode;
-      $("modePill").dataset.mode = demo ? "demo" : "live";
-      $("modePill").textContent = demo ? "Demo" : "Live";
-      $("modePill").title = cfg?.from ? `Sending from ${cfg.from}` : "";
-    } catch (err) {
-      $("modePill").textContent = "Unknown";
-      console.warn("[config]", err);
-    }
     renderCarriers([]);           // placeholder cards until data arrives
     renderFeed();
-    await Promise.all([loadDashboard(), loadEvents()]);
+    await Promise.all([loadDashboard(), loadEvents(), checkLiveStatus()]);
     connectSSE();
     setInterval(() => {
       if (document.hidden) return;

@@ -24,15 +24,78 @@ try {
 } catch { /* no .env — fine */ }
 
 const TELNYX_API_KEY = process.env.TELNYX_API_KEY || "";
-const FROM_EMAIL = process.env.FROM_EMAIL || "onboarding@msgtelnyx.com";
+let FROM_EMAIL = process.env.FROM_EMAIL || "onboarding@msgtelnyx.com";
 const TO_EMAIL = process.env.TO_EMAIL || FROM_EMAIL;
+let INBOX_ADDRESS = "";
 const PORT = Number(process.env.PORT || 3000);
 const DEMO_MODE = (process.env.DEMO_MODE || "true").toLowerCase() === "true";
 const API = "https://api.telnyx.com/v2";
 
+// ---------------------------------------------------------------------------
+// Logger — consistent tagged output with levels
+// ---------------------------------------------------------------------------
+const LOG_LEVELS = { error: 0, warn: 1, info: 2, debug: 3 };
+const LOG_LEVEL = LOG_LEVELS[(process.env.LOG_LEVEL || "info").toLowerCase()] ?? LOG_LEVELS.info;
+
+function log(level, tag, msg, data) {
+  if ((LOG_LEVELS[level] ?? 2) > LOG_LEVEL) return;
+  const ts = new Date().toISOString().slice(11, 23);
+  const lbl = level.toUpperCase().padEnd(5);
+  const prefix = `[${ts}] ${lbl} [${tag}]`;
+  const line = data !== undefined ? `${prefix} ${msg} ${JSON.stringify(data)}` : `${prefix} ${msg}`;
+  if (level === "error") console.error(line);
+  else if (level === "warn") console.warn(line);
+  else console.log(line);
+}
+log.info  = (tag, msg, data) => log("info",  tag, msg, data);
+log.warn  = (tag, msg, data) => log("warn",  tag, msg, data);
+log.error = (tag, msg, data) => log("error", tag, msg, data);
+log.debug = (tag, msg, data) => log("debug", tag, msg, data);
+
 if (!DEMO_MODE && !TELNYX_API_KEY) {
-  console.error("Missing TELNYX_API_KEY — add it to .env or set DEMO_MODE=true");
+  log.error("init", "Missing TELNYX_API_KEY — add it to .env or set DEMO_MODE=true");
   process.exit(1);
+}
+
+// ---------------------------------------------------------------------------
+// Email Inbox Provisioning — auto-create shared_inbound inbox
+// ---------------------------------------------------------------------------
+async function provisionEmail() {
+  if (!TELNYX_API_KEY) return;
+  const headers = { Authorization: `Bearer ${TELNYX_API_KEY}`, "Content-Type": "application/json" };
+
+  try {
+    const listResp = await fetch(`${API}/email_inboxes`, { headers });
+    if (!listResp.ok) {
+      log.warn("email", `Could not list inboxes: ${listResp.status}`);
+      return;
+    }
+    const listData = await listResp.json();
+    let inbox = listData.data?.[0];
+
+    if (!inbox) {
+      log.info("email", "No inbox found — creating one on shared_inbound domain...");
+      const createResp = await fetch(`${API}/email_inboxes`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ name: "ShipTrack Notifications", domain: "shared_inbound" }),
+      });
+      if (!createResp.ok) {
+        const err = await createResp.text();
+        log.error("email", `Inbox creation failed: ${createResp.status} — ${err.slice(0, 300)}`);
+        return;
+      }
+      const createData = await createResp.json();
+      inbox = createData.data;
+      log.info("email", `Inbox created: ${inbox.address}`);
+    }
+
+    INBOX_ADDRESS = inbox.address;
+    FROM_EMAIL = INBOX_ADDRESS;
+    log.info("email", `Inbox ready: ${INBOX_ADDRESS}`);
+  } catch (err) {
+    log.error("email", `Provisioning error: ${err.message}`);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -235,8 +298,7 @@ const app = express();
 app.use(express.json({ limit: "2mb" }));
 
 app.use((req, _res, next) => {
-  const ts = new Date().toISOString().slice(11, 23);
-  console.log(`[${ts}] ${req.method} ${req.path}`);
+  log.debug("http", `${req.method} ${req.path}`);
   next();
 });
 
@@ -276,6 +338,96 @@ app.get("/health", (_req, res) => {
 
 app.get("/api/config", (_req, res) => {
   res.json({ demo_mode: DEMO_MODE, from: FROM_EMAIL.replace(/(.{2}).*@/, "$1***@") });
+});
+
+// ---------------------------------------------------------------------------
+// Routes — live mode (send real emails regardless of DEMO_MODE)
+// ---------------------------------------------------------------------------
+app.get("/api/live/status", (_req, res) => {
+  res.json({
+    available: !!TELNYX_API_KEY,
+    from_email: FROM_EMAIL,
+    inbox_address: INBOX_ADDRESS,
+    demo_mode: DEMO_MODE,
+  });
+});
+
+app.post("/api/live/send", async (req, res) => {
+  if (!TELNYX_API_KEY) {
+    return res.status(400).json({ error: "No TELNYX_API_KEY configured" });
+  }
+
+  const count = Math.max(1, Math.min(100, Number(req.body?.count) || 10));
+  const shipments = [];
+
+  for (let i = 0; i < count; i++) {
+    const shipment = generateShipment();
+    db.prepare(
+      "INSERT INTO shipments (id, tracking_number, carrier, origin_city, origin_state, destination_city, destination_state, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    ).run(shipment.id, shipment.tracking_number, shipment.carrier, shipment.origin_city, shipment.origin_state, shipment.destination_city, shipment.destination_state, shipment.status, shipment.created_at);
+
+    const notif = weightedPick(NOTIFICATION_TYPES);
+    const email = generateEmailForShipment(shipment, notif.type);
+    const html = buildEmailHtml(shipment, notif.type);
+
+    db.prepare(
+      "INSERT INTO emails (id, shipment_id, notification_type, recipient, subject, status, telnyx_message_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+    ).run(email.id, email.shipment_id, email.notification_type, email.recipient, email.subject, email.status, null, email.created_at);
+
+    shipments.push({ shipment, email, html });
+  }
+
+  const messages = shipments.map(({ shipment, email, html }) => ({
+    from: { email: FROM_EMAIL, name: "ShipTrack Notifications" },
+    to: [{ email: TO_EMAIL }],
+    subject: email.subject,
+    html_body: html,
+    text_body: `${email.subject} — Tracking: ${shipment.tracking_number}, Carrier: ${shipment.carrier}`,
+    tracking_settings: { open_tracking: true, click_tracking: true },
+    tags: ["logistics-dashboard", `shipment-${shipment.id}`],
+  }));
+
+  try {
+    const batchId = crypto.randomUUID();
+    const response = await fetch(`${API}/email_messages/batch`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${TELNYX_API_KEY}`,
+        "Content-Type": "application/json",
+        "Idempotency-Key": batchId,
+      },
+      body: JSON.stringify({ messages }),
+    });
+
+    const rawText = await response.text();
+    let body;
+    try { body = JSON.parse(rawText); } catch { body = { raw: rawText }; }
+
+    if (!response.ok && response.status !== 207) {
+      const detail = body.errors?.[0]?.detail || rawText.slice(0, 200);
+      return res.status(502).json({ error: "Batch API error", detail });
+    }
+
+    const succeeded = body.data || [];
+    const errors = body.errors || [];
+
+    for (const msg of succeeded) {
+      const telnyxId = msg.id || msg.message_id;
+      if (telnyxId) {
+        const idx = succeeded.indexOf(msg);
+        if (idx < shipments.length) {
+          db.prepare("UPDATE emails SET telnyx_message_id = ?, status = 'sent' WHERE id = ?")
+            .run(telnyxId, shipments[idx].email.id);
+        }
+      }
+    }
+
+    ssePublish("batch.sent", { count: succeeded.length, failed: errors.length });
+    res.json({ sent: succeeded.length, failed: errors.length, errors: errors.slice(0, 5) });
+  } catch (err) {
+    log.error("live", `Batch send failed: ${err.message}`);
+    res.status(502).json({ error: "Batch send failed", detail: err.message });
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -671,7 +823,7 @@ app.post("/api/send", async (req, res) => {
     ssePublish("batch.sent", { count: succeeded.length, failed: errors.length });
     res.json({ sent: succeeded.length, failed: errors.length, errors: errors.slice(0, 5) });
   } catch (err) {
-    console.error("[send] Batch send failed:", err.message);
+    log.error("send", `Batch send failed: ${err.message}`);
     res.status(502).json({ error: "Batch send failed", detail: err.message });
   }
 });
@@ -694,7 +846,7 @@ app.post("/webhooks/email", (req, res) => {
   // Look up email record by telnyx_message_id
   const emailRow = messageId ? db.prepare("SELECT id, shipment_id, notification_type FROM emails WHERE telnyx_message_id = ?").get(messageId) : null;
 
-  console.log(`[webhook] ${eventType} — msg=${messageId.slice(0, 12)}...`);
+  log.info("webhook", `${eventType} — msg=${messageId.slice(0, 12)}...`);
   try {
     processEvent(
       eventType,
@@ -705,7 +857,7 @@ app.post("/webhooks/email", (req, res) => {
       occurredAt
     );
   } catch (err) {
-    console.error("[webhook] processEvent error:", err.message);
+    log.error("webhook", `processEvent error: ${err.message}`);
   }
   res.json({ status: "ok" });
 });
@@ -714,7 +866,7 @@ app.post("/webhooks/email", (req, res) => {
 // Event poller — polls message events from Telnyx API
 // ---------------------------------------------------------------------------
 async function pollMessageStatuses() {
-  if (DEMO_MODE) return;
+  if (!TELNYX_API_KEY) return;
   try {
     const pending = db.prepare(
       "SELECT id, telnyx_message_id, shipment_id, notification_type, status FROM emails WHERE telnyx_message_id IS NOT NULL AND status NOT IN ('delivered','bounced','failed','complained') LIMIT 50"
@@ -747,11 +899,11 @@ async function pollMessageStatuses() {
           processEvent(evtType, email.id, email.shipment_id, email.notification_type, recipient, occurredAt);
         }
       } catch (err) {
-        console.error(`[poller] Error checking ${email.telnyx_message_id?.slice(0, 12)}:`, err.message);
+        log.error("poller", `Error checking ${email.telnyx_message_id?.slice(0, 12)}: ${err.message}`);
       }
     }
   } catch (err) {
-    console.error("[poller] Top-level error:", err.message);
+    log.error("poller", `Top-level error: ${err.message}`);
   }
 }
 
@@ -763,11 +915,11 @@ setInterval(pollMessageStatuses, 5_000);
 function seedHistoricalData() {
   const existing = db.prepare("SELECT COUNT(*) as cnt FROM shipments").get().cnt;
   if (existing > 0) {
-    console.log(`[seed] Database already has ${existing} shipments — skipping seed`);
+    log.info("seed", `Database already has ${existing} shipments — skipping seed`);
     return;
   }
 
-  console.log("[seed] Generating 24h of historical data...");
+  log.info("seed", "Generating 24h of historical data...");
   const now = Date.now();
   const hours24 = 24 * 60 * 60 * 1000;
   const shipmentCount = 800 + Math.floor(Math.random() * 400); // 800-1200
@@ -845,13 +997,13 @@ function seedHistoricalData() {
     db.exec("COMMIT");
   } catch (err) {
     db.exec("ROLLBACK");
-    console.error("[seed] Error:", err.message);
+    log.error("seed", err.message);
     return;
   }
 
   const emailCount = db.prepare("SELECT COUNT(*) as cnt FROM emails").get().cnt;
   const eventCount = db.prepare("SELECT COUNT(*) as cnt FROM events").get().cnt;
-  console.log(`[seed] Created ${shipmentCount} shipments, ${emailCount} emails, ${eventCount} events`);
+  log.info("seed", `Created ${shipmentCount} shipments, ${emailCount} emails, ${eventCount} events`);
 }
 
 // ---------------------------------------------------------------------------
@@ -864,11 +1016,16 @@ app.get("/", (_req, res) => {
 // ---------------------------------------------------------------------------
 // Start
 // ---------------------------------------------------------------------------
-app.listen(PORT, () => {
-  console.log(`Logistics Email Dashboard running on http://localhost:${PORT}`);
-  console.log(`Demo mode: ${DEMO_MODE}`);
-  console.log(`From: ${FROM_EMAIL}`);
-  if (!DEMO_MODE) console.log(`Key: ${TELNYX_API_KEY.slice(0, 12)}...`);
+app.listen(PORT, async () => {
+  log.info("init", `Logistics Email Dashboard running on http://localhost:${PORT}`);
+  log.info("init", `Demo mode: ${DEMO_MODE}`);
+  log.info("init", `From: ${FROM_EMAIL}`);
+  if (TELNYX_API_KEY) log.info("init", `Key: ${TELNYX_API_KEY.slice(0, 12)}...`);
 
   if (DEMO_MODE) seedHistoricalData();
+
+  if (TELNYX_API_KEY) {
+    await provisionEmail();
+    if (INBOX_ADDRESS) log.info("init", `Live send ready: ${INBOX_ADDRESS}`);
+  }
 });

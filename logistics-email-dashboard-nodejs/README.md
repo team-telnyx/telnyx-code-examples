@@ -117,11 +117,15 @@ Open `http://localhost:3000`. The dashboard loads with ~24 hours of pre-seeded h
 
 ### Live Mode
 
-Set `DEMO_MODE=false` in `.env`, add your `TELNYX_API_KEY`, and optionally configure the webhook:
+Add your `TELNYX_API_KEY` to `.env` — the **Send Live** button appears in the dashboard header even in demo mode. Click it to open the live panel, choose how many shipments to send, and deliver real emails via the Telnyx batch API. The server auto-provisions an inbox on startup when an API key is present.
+
+For full live mode (no demo simulation), set `DEMO_MODE=false` in `.env` and optionally configure webhooks:
 
 1. Expose your server: `ngrok http 3000`
 2. Set webhook URL in [Telnyx Portal](https://portal.telnyx.com) → Email Settings → `https://<id>.ngrok.io/webhooks/email`
 3. Use the dashboard to send real shipment notification emails via the Telnyx batch API
+
+The event poller tracks delivery status for live-sent emails regardless of demo mode.
 
 ## API Reference
 

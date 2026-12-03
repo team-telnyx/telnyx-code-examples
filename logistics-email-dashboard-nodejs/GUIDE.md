@@ -285,6 +285,26 @@ app.post("/webhooks/email", (req, res) => {
 });
 ```
 
+## Step 13 — Live mode from the dashboard
+
+When `TELNYX_API_KEY` is set (even with `DEMO_MODE=true`), the server auto-provisions an inbox via `GET /v2/email_inboxes` (creating one on `shared_inbound` if none exists) and exposes two endpoints:
+
+- `GET /api/live/status` — returns inbox availability, from address, and inbox address
+- `POST /api/live/send` — generates N shipments (1-100), sends one real email per shipment via `POST /v2/email_messages/batch` with open/click tracking
+
+The dashboard fetches `/api/live/status` on load. When available, a **Send Live** button appears in the header. Clicking it opens a panel where you choose the count and hit **Send Real Emails**. The event poller picks up delivery events for live-sent messages regardless of demo mode.
+
+```js
+app.get("/api/live/status", (_req, res) => {
+  res.json({
+    available: !!TELNYX_API_KEY,
+    from_email: FROM_EMAIL,
+    inbox_address: INBOX_ADDRESS,
+    demo_mode: DEMO_MODE,
+  });
+});
+```
+
 ## Running
 
 ```bash
@@ -294,6 +314,8 @@ npm start
 Open `http://localhost:3000`. Click **Simulate 50 Shipments** to generate traffic, then watch the KPIs, charts, and event feed update in real time.
 
 For continuous simulation, toggle the **Continuous** switch and set the rate (shipments per minute).
+
+To send real emails, add `TELNYX_API_KEY` to `.env`, restart the server, and click **Send Live** in the header.
 
 ## Next steps
 
