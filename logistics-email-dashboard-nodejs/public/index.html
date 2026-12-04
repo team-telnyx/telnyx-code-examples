@@ -726,7 +726,7 @@
 
   function renderRateChart(rows) {
     const host = $("rateChart");
-    if (!rows.length) { host.innerHTML = `<div class="empty">No data yet.</div>`; return; }
+    if (!rows.length) { host.innerHTML = `<div class="empty">No data yet.</div>`; host.dataset.sig = ""; return; }
     const sig = rows.map((r) => r.notification_type).join("|");
     if (host.dataset.sig !== sig) {
       host.dataset.sig = sig;
@@ -881,16 +881,21 @@
   let dashInflight = null;
   async function loadDashboard() {
     if (dashInflight) return dashInflight;
+    const v = modeVersion;
     dashInflight = (async () => {
-      try { renderDashboard(await api("GET", "/api/dashboard")); }
-      catch (err) { console.warn("[dashboard]", err); }
+      try {
+        const d = await api("GET", `/api/dashboard?mode=${mode}`);
+        if (v === modeVersion) renderDashboard(d);
+      } catch (err) { console.warn("[dashboard]", err); }
       finally { dashInflight = null; }
     })();
     return dashInflight;
   }
   async function loadEvents() {
+    const v = modeVersion;
     try {
-      const d = await api("GET", "/api/events?limit=100");
+      const d = await api("GET", `/api/events?limit=100&mode=${mode}`);
+      if (v !== modeVersion) return;
       mergeEvents(Array.isArray(d?.events) ? d.events : []);
       renderFeed();
     } catch (err) { console.warn("[events]", err); }
@@ -1029,16 +1034,26 @@
 
   /* ═══════════════════════════ Mode switching ═══════════════════════════ */
   let mode = "demo";             // "demo" | "live"
+  let modeVersion = 0;           // incremented on every switch — stale fetches are discarded
   let liveAvailable = false;
 
   function switchMode(newMode) {
     if (newMode === mode) return;
     mode = newMode;
+    modeVersion++;
     $("demoBtn").classList.toggle("active", mode === "demo");
     $("liveBtn").classList.toggle("active", mode === "live");
     // Show/hide the appropriate control bar
     $("simForm").style.display = mode === "demo" ? "" : "none";
     $("liveControls").style.display = mode === "live" ? "flex" : "none";
+    // Cancel any in-flight/pending requests from the previous mode
+    dashInflight = null;
+    clearTimeout(refreshTimer);
+    // Clear events and reload data for the new mode
+    feedEvents = [];
+    renderFeed();
+    loadDashboard();
+    loadEvents();
   }
 
   async function checkLiveStatus() {

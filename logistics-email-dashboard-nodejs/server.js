@@ -116,6 +116,7 @@ db.exec(`
     destination_city TEXT NOT NULL,
     destination_state TEXT NOT NULL,
     status TEXT DEFAULT 'in_transit',
+    source TEXT DEFAULT 'demo',
     created_at TEXT DEFAULT (datetime('now'))
   )
 `);
@@ -128,9 +129,13 @@ db.exec(`
     subject TEXT NOT NULL,
     status TEXT DEFAULT 'queued',
     telnyx_message_id TEXT,
+    source TEXT DEFAULT 'demo',
     created_at TEXT DEFAULT (datetime('now'))
   )
 `);
+// Migrate existing databases that lack the source column
+try { db.exec("ALTER TABLE shipments ADD COLUMN source TEXT DEFAULT 'demo'"); } catch { /* already exists */ }
+try { db.exec("ALTER TABLE emails ADD COLUMN source TEXT DEFAULT 'demo'"); } catch { /* already exists */ }
 db.exec(`
   CREATE TABLE IF NOT EXISTS events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -363,7 +368,7 @@ app.post("/api/live/send", async (req, res) => {
   for (let i = 0; i < count; i++) {
     const shipment = generateShipment();
     db.prepare(
-      "INSERT INTO shipments (id, tracking_number, carrier, origin_city, origin_state, destination_city, destination_state, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      "INSERT INTO shipments (id, tracking_number, carrier, origin_city, origin_state, destination_city, destination_state, status, source, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'live', ?)"
     ).run(shipment.id, shipment.tracking_number, shipment.carrier, shipment.origin_city, shipment.origin_state, shipment.destination_city, shipment.destination_state, shipment.status, shipment.created_at);
 
     const notif = weightedPick(NOTIFICATION_TYPES);
@@ -371,7 +376,7 @@ app.post("/api/live/send", async (req, res) => {
     const html = buildEmailHtml(shipment, notif.type);
 
     db.prepare(
-      "INSERT INTO emails (id, shipment_id, notification_type, recipient, subject, status, telnyx_message_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+      "INSERT INTO emails (id, shipment_id, notification_type, recipient, subject, status, telnyx_message_id, source, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'live', ?)"
     ).run(email.id, email.shipment_id, email.notification_type, email.recipient, email.subject, email.status, null, email.created_at);
 
     shipments.push({ shipment, email, html });
@@ -433,12 +438,20 @@ app.post("/api/live/send", async (req, res) => {
 // ---------------------------------------------------------------------------
 // Route — dashboard analytics
 // ---------------------------------------------------------------------------
-app.get("/api/dashboard", (_req, res) => {
-  const totalEmails = db.prepare("SELECT COUNT(*) as cnt FROM emails").get().cnt;
-  const activeShipments = db.prepare("SELECT COUNT(*) as cnt FROM shipments WHERE status = 'in_transit'").get().cnt;
+app.get("/api/dashboard", (req, res) => {
+  const src = req.query.mode === "live" ? "live" : "demo";
+  const srcFilter = ` WHERE e2.source = '${src}'`;
 
-  // Event counts
-  const eventRows = db.prepare("SELECT event_type, COUNT(*) as cnt FROM events GROUP BY event_type").all();
+  const totalEmails = db.prepare(`SELECT COUNT(*) as cnt FROM emails e2${srcFilter}`).get().cnt;
+  const activeShipments = db.prepare(`SELECT COUNT(*) as cnt FROM shipments e2 WHERE e2.status = 'in_transit' AND e2.source = '${src}'`).get().cnt;
+
+  // Event counts — join through emails to filter by source
+  const eventRows = db.prepare(`
+    SELECT ev.event_type, COUNT(*) as cnt
+    FROM events ev
+    JOIN emails e2 ON e2.id = ev.email_id${srcFilter}
+    GROUP BY ev.event_type
+  `).all();
   const counts = {};
   for (const row of eventRows) counts[row.event_type] = row.cnt;
 
@@ -449,23 +462,24 @@ app.get("/api/dashboard", (_req, res) => {
   const failed = counts.failed || 0;
   const pct = (num, den) => den > 0 ? +(100 * num / den).toFixed(1) : 0;
 
-  // Average delivery time (demo: seconds between sent and delivered events)
+  // Average delivery time
   const avgDelivery = db.prepare(`
     SELECT AVG(
       CAST((julianday(d.occurred_at) - julianday(s.occurred_at)) * 86400 AS REAL)
     ) as avg_secs
     FROM events d
     JOIN events s ON d.email_id = s.email_id AND s.event_type = 'sent'
-    WHERE d.event_type = 'delivered'
+    JOIN emails e2 ON e2.id = d.email_id
+    WHERE d.event_type = 'delivered' AND e2.source = '${src}'
   `).get();
   const avgDeliverySecs = avgDelivery?.avg_secs ? +avgDelivery.avg_secs.toFixed(1) : 0;
 
   // Volume by hour (last 24h)
   const volumeByHour = db.prepare(`
-    SELECT strftime('%Y-%m-%dT%H:00:00', created_at) as hour,
+    SELECT strftime('%Y-%m-%dT%H:00:00', e2.created_at) as hour,
            COUNT(*) as cnt
-    FROM emails
-    WHERE created_at >= datetime('now', '-24 hours')
+    FROM emails e2
+    WHERE e2.created_at >= datetime('now', '-24 hours') AND e2.source = '${src}'
     GROUP BY hour
     ORDER BY hour
   `).all();
@@ -479,6 +493,7 @@ app.get("/api/dashboard", (_req, res) => {
            SUM(CASE WHEN ev.event_type = 'clicked' THEN 1 ELSE 0 END) as clicked
     FROM emails e
     LEFT JOIN events ev ON ev.email_id = e.id
+    WHERE e.source = '${src}'
     GROUP BY e.notification_type
   `).all();
 
@@ -491,6 +506,7 @@ app.get("/api/dashboard", (_req, res) => {
     FROM shipments s
     LEFT JOIN emails e ON e.shipment_id = s.id
     LEFT JOIN events ev ON ev.email_id = e.id
+    WHERE s.source = '${src}'
     GROUP BY s.carrier
   `).all();
 
@@ -517,12 +533,13 @@ app.get("/api/dashboard", (_req, res) => {
 app.get("/api/shipments", (req, res) => {
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
   const offset = Math.max(0, Number(req.query.offset) || 0);
+  const src = req.query.mode === "live" ? "live" : "demo";
 
   const shipments = db.prepare(
-    "SELECT * FROM shipments ORDER BY created_at DESC LIMIT ? OFFSET ?"
-  ).all(limit, offset);
+    "SELECT * FROM shipments WHERE source = ? ORDER BY created_at DESC LIMIT ? OFFSET ?"
+  ).all(src, limit, offset);
 
-  const total = db.prepare("SELECT COUNT(*) as cnt FROM shipments").get().cnt;
+  const total = db.prepare("SELECT COUNT(*) as cnt FROM shipments WHERE source = ?").get(src).cnt;
   res.json({ shipments, total, limit, offset });
 });
 
@@ -541,9 +558,15 @@ app.get("/api/shipments/:id", (req, res) => {
 // ---------------------------------------------------------------------------
 // Route — KPI report
 // ---------------------------------------------------------------------------
-app.get("/api/report", (_req, res) => {
-  const totalSent = db.prepare("SELECT COUNT(*) as cnt FROM emails").get().cnt;
-  const eventRows = db.prepare("SELECT event_type, COUNT(*) as cnt FROM events GROUP BY event_type").all();
+app.get("/api/report", (req, res) => {
+  const src = req.query.mode === "live" ? "live" : "demo";
+  const totalSent = db.prepare("SELECT COUNT(*) as cnt FROM emails WHERE source = ?").get(src).cnt;
+  const eventRows = db.prepare(`
+    SELECT ev.event_type, COUNT(*) as cnt
+    FROM events ev JOIN emails e2 ON e2.id = ev.email_id
+    WHERE e2.source = ?
+    GROUP BY ev.event_type
+  `).all(src);
   const counts = {};
   for (const row of eventRows) counts[row.event_type] = row.cnt;
 
@@ -575,14 +598,15 @@ app.get("/api/report", (_req, res) => {
 app.get("/api/events", (req, res) => {
   const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50));
   const typeFilter = req.query.type || null;
+  const src = req.query.mode === "live" ? "live" : "demo";
 
-  let query = "SELECT * FROM events";
-  const params = [];
+  let query = "SELECT ev.* FROM events ev JOIN emails e2 ON e2.id = ev.email_id WHERE e2.source = ?";
+  const params = [src];
   if (typeFilter) {
-    query += " WHERE event_type = ?";
+    query += " AND ev.event_type = ?";
     params.push(typeFilter);
   }
-  query += " ORDER BY occurred_at DESC LIMIT ?";
+  query += " ORDER BY ev.occurred_at DESC LIMIT ?";
   params.push(limit);
 
   const events = db.prepare(query).all(...params);
@@ -758,7 +782,7 @@ app.post("/api/send", async (req, res) => {
   for (let i = 0; i < count; i++) {
     const shipment = generateShipment();
     db.prepare(
-      "INSERT INTO shipments (id, tracking_number, carrier, origin_city, origin_state, destination_city, destination_state, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      "INSERT INTO shipments (id, tracking_number, carrier, origin_city, origin_state, destination_city, destination_state, status, source, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'live', ?)"
     ).run(shipment.id, shipment.tracking_number, shipment.carrier, shipment.origin_city, shipment.origin_state, shipment.destination_city, shipment.destination_state, shipment.status, shipment.created_at);
 
     const notif = weightedPick(NOTIFICATION_TYPES);
@@ -766,7 +790,7 @@ app.post("/api/send", async (req, res) => {
     const html = buildEmailHtml(shipment, notif.type);
 
     db.prepare(
-      "INSERT INTO emails (id, shipment_id, notification_type, recipient, subject, status, telnyx_message_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+      "INSERT INTO emails (id, shipment_id, notification_type, recipient, subject, status, telnyx_message_id, source, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'live', ?)"
     ).run(email.id, email.shipment_id, email.notification_type, email.recipient, email.subject, email.status, null, email.created_at);
 
     shipments.push({ shipment, email, html });
@@ -957,8 +981,10 @@ function seedHistoricalData() {
 
         // Determine final status based on simulated event chain
         let finalStatus = "sent";
-        const isBounced = Math.random() < 0.02;
-        const isDelivered = !isBounced && Math.random() < 0.95;
+        const roll = Math.random();
+        const isFailed = roll < 0.005;             // 0.5% hard failures
+        const isBounced = !isFailed && roll < 0.025; // 2% bounces
+        const isDelivered = !isFailed && !isBounced && Math.random() < 0.95;
         const openRate = OPEN_RATES[notif.type] || 0.5;
         const clickRate = CLICK_RATES[notif.type] || 0.2;
         const isOpened = isDelivered && Math.random() < openRate;
@@ -968,6 +994,7 @@ function seedHistoricalData() {
         else if (isOpened) finalStatus = "opened";
         else if (isDelivered) finalStatus = "delivered";
         else if (isBounced) finalStatus = "bounced";
+        else if (isFailed) finalStatus = "failed";
 
         insertEmail.run(email.id, email.shipment_id, email.notification_type, email.recipient, email.subject, finalStatus, null, email.created_at);
 
@@ -975,7 +1002,10 @@ function seedHistoricalData() {
         const sentTime = new Date(new Date(emailTime).getTime() + 500 + Math.random() * 2000).toISOString();
         insertEvent.run(email.id, shipment.id, notif.type, "sent", email.recipient, sentTime);
 
-        if (isBounced) {
+        if (isFailed) {
+          const failTime = new Date(new Date(sentTime).getTime() + 500 + Math.random() * 2000).toISOString();
+          insertEvent.run(email.id, shipment.id, notif.type, "failed", email.recipient, failTime);
+        } else if (isBounced) {
           const bounceTime = new Date(new Date(sentTime).getTime() + 1000 + Math.random() * 3000).toISOString();
           insertEvent.run(email.id, shipment.id, notif.type, "bounced", email.recipient, bounceTime);
         } else if (isDelivered) {
