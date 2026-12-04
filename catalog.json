@@ -3,8 +3,8 @@
   "description": "Production-ready code examples for Telnyx AI Communications Infrastructure.",
   "homepage": "https://developers.telnyx.com",
   "repository": "https://github.com/team-telnyx/telnyx-code-examples",
-  "generated_at": "2026-12-01T18:03:34Z",
-  "example_count": 601,
+  "generated_at": "2026-12-03T13:49:52Z",
+  "example_count": 603,
   "examples": [
     {
       "folder": "route-phone-calls-to-ai-agent-python",
@@ -4946,6 +4946,15 @@
       "language": "nodejs",
       "framework": "express",
       "url": "https://github.com/team-telnyx/telnyx-code-examples/tree/main/ecommerce-email-support-nodejs"
+    },
+    {
+      "folder": "logistics-email-dashboard-nodejs",
+      "title": "Logistics Email Dashboard with Telnyx",
+      "description": "High-volume transactional email delivery and analytics for shipping notifications — track delivery rates, open rates, and carrier performance across millions of emails",
+      "product": "email",
+      "language": "nodejs",
+      "framework": "express",
+      "url": "https://github.com/team-telnyx/telnyx-code-examples/tree/main/logistics-email-dashboard-nodejs"
     },
     {
       "folder": "audio-transcribe-summarize-sms",

@@ -3373,6 +3373,12 @@ examples:
     framework: express
     folder: ecommerce-email-support-nodejs
 
+  - product: email
+    use_case: logistics-email-dashboard
+    language: nodejs
+    framework: express
+    folder: logistics-email-dashboard-nodejs
+
   - product: sms
     use_case: audio-transcribe-summarize-sms
     language: nodejs
