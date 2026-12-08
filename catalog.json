@@ -3,8 +3,8 @@
   "description": "Production-ready code examples for Telnyx AI Communications Infrastructure.",
   "homepage": "https://developers.telnyx.com",
   "repository": "https://github.com/team-telnyx/telnyx-code-examples",
-  "generated_at": "2026-11-19T21:35:45Z",
-  "example_count": 596,
+  "generated_at": "2026-12-08T23:35:09Z",
+  "example_count": 597,
   "examples": [
     {
       "folder": "route-phone-calls-to-ai-agent-python",
@@ -5342,6 +5342,15 @@
       "language": "acp",
       "framework": "agent-control-plane",
       "url": "https://github.com/team-telnyx/telnyx-code-examples/tree/main/acp-business-line"
+    },
+    {
+      "folder": "edge-release-readiness-copilot",
+      "title": "Release Readiness Copilot",
+      "description": "Release readiness copilot on Telnyx Edge Compute — turns an open-source release into an evidence-backed developer briefing with a web UI, WebRTC voice Q&A, feedback that persists across runs, and approval-gated email delivery.",
+      "product": "ai",
+      "language": "nodejs",
+      "framework": "edge",
+      "url": "https://github.com/team-telnyx/telnyx-code-examples/tree/main/edge-release-readiness-copilot"
     },
     {
       "folder": "phone-identity-voice-agent-nodejs",

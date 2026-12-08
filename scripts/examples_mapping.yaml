@@ -3641,6 +3641,12 @@ examples:
     framework: agent-control-plane
     folder: acp-business-line
 
+  - product: ai
+    use_case: release-readiness-copilot
+    language: nodejs
+    framework: edge
+    folder: edge-release-readiness-copilot
+
   - product: voice
     use_case: phone-identity-voice-agent
     language: nodejs
