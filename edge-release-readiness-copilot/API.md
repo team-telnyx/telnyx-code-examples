@@ -37,7 +37,7 @@ Starts a briefing run for one release. The release record is created (or reused)
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `repo` | `string` | yes | GitHub repository, `owner/name` |
+| `repo` | `string` | yes | GitHub repository, `owner/name` — a pasted `https://github.com/owner/name` URL or `git@github.com:owner/name` remote is normalized automatically |
 | `tag` | `string` | yes | Release tag (e.g. `v8.4.0`) |
 
 Validation: `repo` matches `[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+`; `tag` matches `[A-Za-z0-9._+-]+`.

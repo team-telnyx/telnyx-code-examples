@@ -119,7 +119,7 @@ export function homePage(opts: { nonce: string; runs: ReleaseRow[] }): string {
     <p class="muted">Enter an open-source repository and a release tag. The copilot researches the release notes, PRs and docs on Telnyx Web Search, and returns an evidence-backed briefing — every claim linked to its source. Email stays a draft until you approve it.</p>
     <form id="form">
       <label for="repo">GitHub repository</label>
-      <input id="repo" name="repo" placeholder="vitejs/vite" autocomplete="off" required pattern="[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+">
+      <input id="repo" name="repo" placeholder="vitejs/vite — or paste the GitHub URL" autocomplete="off" required>
       <label for="tag">Release tag</label>
       <input id="tag" name="tag" placeholder="v8.4.0" autocomplete="off" required>
       <div style="margin-top:14px"><button class="primary" type="submit">Research release</button></div>
@@ -133,7 +133,8 @@ export function homePage(opts: { nonce: string; runs: ReleaseRow[] }): string {
   const script = `${toast()}
 document.getElementById("form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const repo = document.getElementById("repo").value.trim();
+  const repo = document.getElementById("repo").value.trim()
+    .replace(/^https?:\\/\\/[^/]+\\//i, "").replace(/^git@[^:]+:/i, "").replace(/\\.git$/i, "").replace(/^\\/+|\\/+$/g, "");
   const tag = document.getElementById("tag").value.trim();
   const btn = e.target.querySelector("button"); btn.disabled = true; btn.textContent = "Starting…";
   try {

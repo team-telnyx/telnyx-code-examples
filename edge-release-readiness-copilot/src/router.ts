@@ -24,6 +24,19 @@ import { homePage, newNonce, runPage } from "./ui.ts";
 const E = () => env as unknown as AppEnv;
 
 const REPO_RE = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
+
+/**
+ * Accept "owner/name" — or a pasted GitHub URL / ssh remote — and return
+ * "owner/name". The API is forgiving so a copy-pasted repo link works.
+ */
+export function normalizeRepo(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^https?:\/\/[^/]+\//i, "") // https://github.com/owner/name
+    .replace(/^git@[^:]+:/i, "") //        git@github.com:owner/name
+    .replace(/\.git$/i, "")
+    .replace(/^\/+|\/+$/g, "");
+}
 const TAG_RE = /^[A-Za-z0-9._+-]{1,100}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -48,10 +61,10 @@ export async function route(req: Request): Promise<Response> {
     if (path === "/runs" && method === "POST") {
       await withSchema(e);
       const body = (await req.json().catch(() => ({}))) as { repo?: unknown; tag?: unknown };
-      const repo = String(body.repo ?? "").trim();
+      const repo = normalizeRepo(String(body.repo ?? ""));
       const tag = String(body.tag ?? "").trim();
       if (!REPO_RE.test(repo) || !TAG_RE.test(tag)) {
-        return Response.json({ error: "repo must be 'owner/name' and tag a release tag, e.g. vitejs/vite and v8.4.0" }, { status: 400 });
+        return Response.json({ error: "repo must be 'owner/name' — pasting the full GitHub URL is fine, e.g. vitejs/vite and v8.4.0" }, { status: 400 });
       }
       const release = await upsertRelease(e, { repo, tag });
       const stuck = release.status === RELEASE_STATUS.FAILED || release.status === RELEASE_STATUS.QUEUED;
