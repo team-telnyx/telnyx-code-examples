@@ -90,7 +90,7 @@ const DESK_WAIT = Number(flag("--desk-wait") ?? 120);
 const SKIP_STAGING = args.includes("--skip-staging");
 const AS_JSON = args.includes("--json");
 
-const workerUrl = ((flag("--url") ?? process.env.WORKER_URL) || "").replace(/\/$/, "");
+let workerUrl = "";
 
 function loadDemo(): DemoFile {
   const p = new URL("../.gate-ledger-demo.json", import.meta.url);
@@ -131,6 +131,8 @@ function estUsd(results: DriveResult[]): number {
 async function main(): Promise<void> {
   loadDotEnv();
   demoFile = loadDemo();
+  // resolve after loadDotEnv() — process.env.WORKER_URL is not set at module load
+  workerUrl = ((flag("--url") ?? process.env.WORKER_URL) || "").replace(/\/$/, "");
   if (!workerUrl) {
     console.error(`no worker URL — pass --url <worker-root> or set WORKER_URL in .env (the URL of the deployed gate-ledger function)`);
     process.exit(1);

@@ -8,7 +8,7 @@ export function loadDotEnv(file = ".env"): void {
     const raw = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
     for (const line of raw.split("\n")) {
       const m = line.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*)\s*$/);
-      if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
+      if (m && m[2] !== "" && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
     }
   } catch {
     // No .env — values must come from the environment.

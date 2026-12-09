@@ -30,10 +30,16 @@ id = "<wireguard-interface-uuid>"
 [storage.sqldb.LEDGER_DB]
 id = "<sqldb-namespace-uuid>"
 
+# Non-binding configuration. Plain [env_vars] keys reach the function only;
+# the ledger actor reads the tuning knobs too, so they live under the shared
+# scope (function + every actor type) and are read via process.env.
 [env_vars]
 AGENT_GATEWAY_INSTANCE_ID = ""
+
+[env_vars.shared]
 SWEEP_EVERY = "3600"
 WARN_PCT = "80"
 BLOCK_TTL = "60"
 DORMANT_DAYS = "7"
 TELNYX_API_BASE = "https://api.telnyx.com/v2"
+

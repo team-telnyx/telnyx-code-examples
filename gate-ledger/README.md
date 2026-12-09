@@ -113,10 +113,10 @@ key_inventory (
 | Variable | Type | Example | Required | Description | Where to get it |
 |----------|------|---------|----------|-------------|-----------------|
 | `TELNYX_API_KEY` | `string` | `your_telnyx_api_key_here` | **yes** | TELNYX_API_KEY | — |
-| `SWEEP_EVERY` | `string` | `3600` | no | Seconds between sweeps (default `3600`). Used as the `schedule()` delay and re-armed at the top of every sweep. | Set in `telnyx.toml` `[env_vars]` |
-| `WARN_PCT` | `string` | `80` | no | Budget percentage that triggers the one-time warning flag (default `80`). | Set in `telnyx.toml` `[env_vars]` |
-| `BLOCK_TTL` | `string` | `60` | no | Grace window in seconds after a key is observed blocked; traffic inside it is not a violation (default `60`). | Set in `telnyx.toml` `[env_vars]` |
-| `DORMANT_DAYS` | `string` | `7` | no | Days without a spend row before a key is marked dormant (default `7`). | Set in `telnyx.toml` `[env_vars]` |
+| `SWEEP_EVERY` | `string` | `3600` | no | Seconds between sweeps (default `3600`). Used as the `schedule()` delay and re-armed at the top of every sweep. | Set in `telnyx.toml` `[env_vars.shared]` (read via `process.env`) |
+| `WARN_PCT` | `string` | `80` | no | Budget percentage that triggers the one-time warning flag (default `80`). | Set in `telnyx.toml` `[env_vars.shared]` (read via `process.env`) |
+| `BLOCK_TTL` | `string` | `60` | no | Grace window in seconds after a key is observed blocked; traffic inside it is not a violation (default `60`). | Set in `telnyx.toml` `[env_vars.shared]` (read via `process.env`) |
+| `DORMANT_DAYS` | `string` | `7` | no | Days without a spend row before a key is marked dormant (default `7`). | Set in `telnyx.toml` `[env_vars.shared]` (read via `process.env`) |
 | `TELNYX_API_BASE` | `string` | `https://api.telnyx.com/v2` | no | Override for the Agent Gateway REST base URL (default `https://api.telnyx.com/v2`). | — |
 | `AGENT_GATEWAY_INSTANCE_ID` | `string` | `32ce035d-3165-4031-...` | no | Default `instanceId` for `GET /desk` when `?instance=` is absent. `npm run setup` stamps it into `telnyx.toml` for you. | `npm run setup` (or the Telnyx Console) |
 | `WORKER_URL` | `string` | `https://gate-ledger-<id>.telnyxcompute.com` | no | Deployed worker root, used by `npm run setup`, `npm run driver` and `npm run desk` for the desk read and adoption. | Printed by `telnyx-edge ship` |
@@ -212,11 +212,16 @@ name    = "TELNYX_API_KEY"
 id = "<sqldb-namespace-uuid>"
 
 [env_vars]
+# stamped here by `npm run setup` (function only)
+AGENT_GATEWAY_INSTANCE_ID = ""
+
+[env_vars.shared]
+# tuning knobs reach the ledger actor too, so they live in the shared scope
 SWEEP_EVERY  = "3600"
 WARN_PCT     = "80"
 BLOCK_TTL    = "60"
 DORMANT_DAYS = "7"
-# AGENT_GATEWAY_INSTANCE_ID is stamped here by `npm run setup`
+TELNYX_API_BASE = "https://api.telnyx.com/v2"
 ```
 
 `npm run setup` also creates (or reuses) the demo's SQL database — `gate-ledger-demo-db` — and stamps its id into `telnyx.toml`, so `telnyx-edge types` succeeds out of the box. Set `SQLDB_NAMESPACE_ID` only to point the ledger at an existing database instead.

@@ -30,9 +30,11 @@ import { deskPage } from "./desk-page";
 interface Env {
   SECRETS: Secrets; LEDGER: LedgerNamespace; LEDGER_DB: SqlDatabase;
   GATEWAY_NET: NetworkNamespace;
-  SWEEP_EVERY?: string; WARN_PCT?: string; BLOCK_TTL?: string;
-  DORMANT_DAYS?: string; TELNYX_API_BASE?: string; AGENT_GATEWAY_INSTANCE_ID?: string;
 }
+// Non-binding configuration (SWEEP_EVERY, WARN_PCT, BLOCK_TTL, DORMANT_DAYS,
+// TELNYX_API_BASE, AGENT_GATEWAY_INSTANCE_ID) is injected as ordinary
+// environment variables — read it via process.env, which is what the platform
+// guarantees for both functions and actors ([env_vars.shared] reaches both).
 
 interface LedgerNamespace extends ActorNamespace {
   idFromName(name: string, options?: IdFromNameOptions): LedgerStub;
@@ -227,16 +229,16 @@ export class GateLedger extends Agent<Env, LedgerState> {
   private async gw(path: string): Promise<{ data?: unknown }> {
     const apiKey = await this.env.SECRETS.get("TELNYX_API_KEY");
     if (!apiKey) throw new Error("TELNYX_API_KEY is not configured");
-    const base = this.env.TELNYX_API_BASE ?? "https://api.telnyx.com/v2";
+    const base = process.env.TELNYX_API_BASE ?? "https://api.telnyx.com/v2";
     const res = await fetch(`${base}${path}`, { headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" } });
     if (!res.ok) throw new Error(`Agent Gateway ${path} -> ${res.status}: ${(await res.text()).slice(0, 200)}`);
     return (await res.json()) as { data?: unknown };
   }
 
-  private sweepEvery(): number { return intEnv(this.env.SWEEP_EVERY, 3600); }
-  private warnPct(): number { return intEnv(this.env.WARN_PCT, 80); }
-  private blockTtl(): number { return intEnv(this.env.BLOCK_TTL, 60); }
-  private dormantDays(): number { return intEnv(this.env.DORMANT_DAYS, 7); }
+  private sweepEvery(): number { return intEnv(process.env.SWEEP_EVERY, 3600); }
+  private warnPct(): number { return intEnv(process.env.WARN_PCT, 80); }
+  private blockTtl(): number { return intEnv(process.env.BLOCK_TTL, 60); }
+  private dormantDays(): number { return intEnv(process.env.DORMANT_DAYS, 7); }
 }
 
 type LedgerStub = ActorStub & Pick<GateLedger, "onAdopt" | "ledger">;
@@ -250,7 +252,7 @@ export default {
     // read over `stub.ledger()` — the actor remains the source of truth.
     if (req.method === "GET" && (url.pathname === "/desk" || url.pathname === "/desk/")) {
       if (!env.LEDGER) return json({ error: "LEDGER binding not configured" }, 500);
-      const instanceId = url.searchParams.get("instance") ?? env.AGENT_GATEWAY_INSTANCE_ID;
+      const instanceId = url.searchParams.get("instance") ?? process.env.AGENT_GATEWAY_INSTANCE_ID;
       if (typeof instanceId !== "string" || instanceId.trim() === "") {
         return json({ error: "instanceId is required (pass ?instance= or set AGENT_GATEWAY_INSTANCE_ID)" }, 400);
       }
@@ -280,7 +282,7 @@ export default {
       const calls = Math.floor(Number(body?.calls ?? 1));
       if (!Number.isInteger(calls) || calls < 1 || calls > 25) return json({ error: "calls must be an integer between 1 and 25" }, 400);
       if (!env.GATEWAY_NET) return json({ error: "GATEWAY_NET binding not configured — run npm run setup, then telnyx-edge types && telnyx-edge ship" }, 503);
-      const instanceId = env.AGENT_GATEWAY_INSTANCE_ID;
+      const instanceId = process.env.AGENT_GATEWAY_INSTANCE_ID;
       if (typeof instanceId !== "string" || instanceId.trim() === "") {
         return json({ error: "AGENT_GATEWAY_INSTANCE_ID is not set — run npm run setup (it stamps telnyx.toml), then redeploy" }, 400);
       }
@@ -343,7 +345,7 @@ export default {
 async function gatewayUrlFor(env: Env, instanceId: string): Promise<string | null> {
   const apiKey = await env.SECRETS.get("TELNYX_API_KEY");
   if (!apiKey) throw new Error("TELNYX_API_KEY is not configured");
-  const base = env.TELNYX_API_BASE ?? "https://api.telnyx.com/v2";
+  const base = process.env.TELNYX_API_BASE ?? "https://api.telnyx.com/v2";
   const res = await fetch(`${base}/agent_gateways/${encodeURIComponent(instanceId)}`, {
     headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" },
   });
