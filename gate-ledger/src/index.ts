@@ -157,7 +157,7 @@ export class GateLedger extends Agent<Env, LedgerState> {
       const blockedAt = state.blockedAt[k.key_id];
       if (!blockedAt) continue;
       const graceEnd = new Date(new Date(blockedAt).getTime() + ttlMs).toISOString();
-      const res = await this.env.LEDGER_DB.prepare(`SELECT row_id FROM spend_rows WHERE key_id = ? AND started_at > ? LIMIT 1`).bind(k.key_id, graceEnd).all();
+      const res = await this.env.LEDGER_DB.prepare(`SELECT row_id FROM spend_rows WHERE key_id = ? AND started_at > ? AND spend_usd > 0 LIMIT 1`).bind(k.key_id, graceEnd).all();
       if (((res.results ?? []) as unknown[]).length > 0) { violations[k.key_id] = new Date().toISOString(); raised.push(k.key_id); }
     }
     await this.setState({ blockedViolations: violations });

@@ -342,7 +342,7 @@ for (const k of await this.listInventory()) {
   if (!blockedAt) continue;
   const graceEnd = new Date(new Date(blockedAt).getTime() + ttlMs).toISOString();
   const res = await this.env.LEDGER_DB.prepare(
-    `SELECT row_id FROM spend_rows WHERE key_id = ? AND started_at > ? LIMIT 1`
+    `SELECT row_id FROM spend_rows WHERE key_id = ? AND started_at > ? AND spend_usd > 0 LIMIT 1`
   ).bind(k.key_id, graceEnd).all();
   if (((res.results ?? []) as unknown[]).length > 0) { violations[k.key_id] = new Date().toISOString(); raised.push(k.key_id); }
 }
@@ -353,6 +353,7 @@ Three guards keep this from crying wolf:
 - `!k.blocked` — only blocked keys are candidates
 - `violations[k.key_id]` — one violation per key, ever. The `blockedViolations` map is the latch.
 - `started_at > graceEnd` — traffic inside the `BLOCK_TTL` window (default 60s) is expected propagation lag, not a violation
+- `spend_usd > 0` — only *served* traffic counts. A refused attempt files a zero-spend row; a refusal after the grace window is the block working, not a violation.
 
 The `blockedAt` timestamp is the ledger's own observation, not the gateway's. The keys API exposes no block timestamp, so the ledger records the moment it *first saw* the key blocked — or, for keys already blocked at adopt time, the adoption timestamp. That's assumption (3) in the file header, and it's why the grace window exists at all: it absorbs the skew between "when the block actually happened" and "when the ledger noticed."
 
@@ -495,7 +496,8 @@ Other states the book catches over time — re-block or re-budget with a `PATCH`
 Monday 14:00  team blocks a key (PATCH keys/{key_id} {blocked: true})
               → next sweep notices, stamps blockedAt
 
-Tuesday 09:00 that key's row appears in spend logs
+Tuesday 09:00 that key's row appears in spend logs (with real spend — a
+              refusal files a zero-spend row and is not a violation)
               → started_at > blockedAt + 60s
               → exactly one violation raised, latched in blockedViolations
 
