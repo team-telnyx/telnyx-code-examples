@@ -82,4 +82,12 @@ export function run(cmd, args, { cwd = root, quiet = false } = {}) {
   return r.stdout ?? "";
 }
 
-export const say = (msg) => console.log(`\n▸ ${msg}`);
+function redactSensitiveText(value) {
+  const text = String(value ?? "");
+  return text
+    .replace(/\b(TELNYX_API_KEY|API_KEY|SECRET|TOKEN|PASSWORD)\s*=\s*([^\s,;]+)/gi, "$1=[REDACTED]")
+    .replace(/\b(Bearer)\s+[A-Za-z0-9._\-+/=]+\b/gi, "$1 [REDACTED]")
+    .replace(/\b(sk_(live|test)_[A-Za-z0-9]+)\b/gi, "[REDACTED]");
+}
+
+export const say = (msg) => console.log(`\n▸ ${redactSensitiveText(msg)}`);
