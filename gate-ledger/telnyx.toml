@@ -25,12 +25,13 @@ name = "STAGING_KEY_VALUE"
 # The deployed worker becomes a peer of this interface and reaches the
 # instance's gateway_url through env.GATEWAY_NET.fetch().
 [network.GATEWAY_NET]
-id = "<wireguard-interface-uuid>"
+id = "0ce3952a-ec15-45ed-9b9d-7bc08606c1d1"
 
 [storage.sqldb.LEDGER_DB]
 id = "<sqldb-namespace-uuid>"
 
 [env_vars]
+AGENT_GATEWAY_INSTANCE_ID = "629491f3-5279-4dd4-b52d-701fbbe31292"
 SWEEP_EVERY = "3600"
 WARN_PCT = "80"
 BLOCK_TTL = "60"

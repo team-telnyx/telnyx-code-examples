@@ -219,7 +219,7 @@ DORMANT_DAYS = "7"
 # AGENT_GATEWAY_INSTANCE_ID is stamped here by `npm run setup`
 ```
 
-`npm run setup` also rewrites the `LEDGER_DB` id when you set `SQLDB_NAMESPACE_ID` in `.env` — otherwise leave the placeholder and set the namespace id in the console (or via the CLI) before deploying.
+`npm run setup` also creates (or reuses) the demo's SQL database — `gate-ledger-demo-db` — and stamps its id into `telnyx.toml`, so `telnyx-edge types` succeeds out of the box. Set `SQLDB_NAMESPACE_ID` only to point the ledger at an existing database instead.
 
 **Adopt the ledger** (this is the "ops app" in the demo flow — a thin route, not a separate service):
 

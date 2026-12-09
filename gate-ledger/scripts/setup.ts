@@ -13,9 +13,11 @@
 //   4. Pushes both key values to the deployed worker as secrets
 //      (`telnyx-edge secrets add`) — the key values are shown in the create
 //      response only, and are never written to disk or the repo.
-//   5. Stamps AGENT_GATEWAY_INSTANCE_ID and the GATEWAY_NET interface id into
-//      telnyx.toml, saves .gate-ledger-demo.json (ids and budgets only), and
-//      adopts the ledger when WORKER_URL is set.
+//   5. Creates (or reuses) the demo's SQL database for the ledger
+//      (`gate-ledger-demo-db`) and stamps its id into telnyx.toml along with
+//      AGENT_GATEWAY_INSTANCE_ID and the GATEWAY_NET interface id, saves
+//      .gate-ledger-demo.json (ids and budgets only), and adopts the ledger
+//      when WORKER_URL is set.
 //
 //   npm run setup
 //
@@ -30,6 +32,7 @@ import { loadDotEnv, say, sleep, telnyx } from "./lib";
 const NETWORK_REGION = process.env.NETWORK_REGION ?? "ashburn-va";
 const NETWORK_NAME = "gate-ledger-demo";
 const GATEWAY_NAME = "gate-ledger-demo";
+const SQLDB_NAME = "gate-ledger-demo-db";
 
 interface Network {
   id: string;
@@ -61,7 +64,37 @@ function loadDemoFile(): Record<string, unknown> | null {
   }
 }
 
-function stampTelnyxToml(instanceId: string, interfaceId: string): boolean {
+/** The demo's SQL database for the ledger — env override, reuse by name, or create. */
+function ensureSqlDb(): string {
+  const envId = process.env.SQLDB_NAMESPACE_ID;
+  if (envId) {
+    say(`using SQL database ${envId} (SQLDB_NAMESPACE_ID)`);
+    return envId;
+  }
+  const saved = loadDemoFile()?.sqldb_id as string | undefined;
+  if (saved) {
+    say(`reusing SQL database ${saved} (from .gate-ledger-demo.json)`);
+    return saved;
+  }
+  const list = execFileSync("telnyx-edge", ["storage", "sqldb", "list"], { encoding: "utf8", timeout: 60_000 });
+  for (const line of list.split("\n")) {
+    const m = line.match(/^([0-9a-f-]{36})\s+(\S+)/);
+    if (m && m[2] === SQLDB_NAME) {
+      say(`reusing SQL database "${m[2]}" (${m[1]})`);
+      return m[1];
+    }
+  }
+  const created = execFileSync("telnyx-edge", ["storage", "sqldb", "create", "--name", SQLDB_NAME], {
+    encoding: "utf8",
+    timeout: 120_000,
+  });
+  const id = created.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/)?.[0];
+  if (!id) throw new Error(`could not create the SQL database or read its id from: ${created.slice(0, 200)}`);
+  say(`created SQL database "${SQLDB_NAME}" (${id}) — provisioning runs in the background`);
+  return id;
+}
+
+function stampTelnyxToml(instanceId: string, interfaceId: string, sqldbId: string): boolean {
   const tomlPath = new URL("../telnyx.toml", import.meta.url);
   if (!existsSync(tomlPath)) return false;
   let toml = readFileSync(tomlPath, "utf8");
@@ -82,10 +115,9 @@ function stampTelnyxToml(instanceId: string, interfaceId: string): boolean {
     toml += `\n[network.GATEWAY_NET]\n${netLine}\n`;
   }
 
-  const sqldbId = process.env.SQLDB_NAMESPACE_ID;
-  if (sqldbId && /<sqldb-namespace-uuid>/.test(toml)) {
+  if (/<sqldb-namespace-uuid>/.test(toml)) {
     toml = toml.replace("<sqldb-namespace-uuid>", sqldbId);
-    console.log("stamped SQLDB_NAMESPACE_ID into telnyx.toml ([storage.sqldb.LEDGER_DB].id)");
+    say(`stamped SQL database id into telnyx.toml ([storage.sqldb.LEDGER_DB].id)`);
   }
 
   writeFileSync(tomlPath, toml);
@@ -232,11 +264,13 @@ async function main(): Promise<void> {
   if (staging.key !== undefined) pushSecret("STAGING_KEY_VALUE", staging.key as string);
 
   // 4. Persist ids/budgets only — key values never touch disk.
+  const sqldbId = ensureSqlDb();
   const state = {
     id: gw.id,
     name: gw.name,
     network_id: net.id,
     wireguard_interface_id: interfaceId,
+    sqldb_id: sqldbId,
     gateway_url: gw.gateway_url,
     support_key_id: support.id,
     staging_key_id: staging.id,
@@ -248,7 +282,7 @@ async function main(): Promise<void> {
   writeFileSync(new URL("../.gate-ledger-demo.json", import.meta.url), JSON.stringify(state, null, 2) + "\n");
   say(`saved .gate-ledger-demo.json (ids and budgets only — key values live in worker secrets)`);
 
-  if (stampTelnyxToml(gw.id, interfaceId as string)) {
+  if (stampTelnyxToml(gw.id, interfaceId as string, sqldbId)) {
     say(`stamped AGENT_GATEWAY_INSTANCE_ID + [network.GATEWAY_NET].id into telnyx.toml`);
     say(`next: telnyx-edge types && telnyx-edge ship`);
   }
