@@ -1,0 +1,37 @@
+name = "edge-release-readiness-copilot"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[[actors]]
+binding = "COPILOT"
+type = "ReleaseCopilot"
+
+[telnyx]
+binding = "TELNYX"
+
+[[secrets]]
+binding = "EMAIL_FROM"
+name = "EDGE_RELEASE_READINESS_COPILOT_EMAIL_FROM"
+
+[[secrets]]
+binding = "EMAIL_TO"
+name = "EDGE_RELEASE_READINESS_COPILOT_EMAIL_TO"
+
+[[secrets]]
+binding = "PUBLIC_URL"
+name = "EDGE_RELEASE_READINESS_COPILOT_PUBLIC_URL"
+
+[[secrets]]
+binding = "TALK_SIGNING_KEY"
+name = "EDGE_RELEASE_READINESS_COPILOT_TALK_SIGNING_KEY"
+
+[[secrets]]
+binding = "TALK_ASSISTANT_ID"
+name = "EDGE_RELEASE_READINESS_COPILOT_TALK_ASSISTANT_ID"
+
+[storage.sqldb.DB]
+id = "98122cbd-0499-479b-8992-27f9bd3ddc44"
+
+[edge_compute]
+func_id = "69c8440b-7c9a-4c74-8c2c-bbdfd3b0464b"
+func_name = "edge-release-readiness-copilot"
