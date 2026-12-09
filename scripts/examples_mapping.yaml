@@ -3706,3 +3706,9 @@ examples:
     language: python
     framework: flask
     folder: cpu-sandbox-code-execution-demo
+
+  - product: ai
+    use_case: "auto-generated-from-linear"
+    language: typescript
+    framework: edge
+    folder: gate-ledger
