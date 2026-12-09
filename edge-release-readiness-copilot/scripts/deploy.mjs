@@ -92,7 +92,7 @@ const existing = new Set((await telnyx(env, "GET", "/compute/secrets?page[size]=
 async function setSecret(binding, value) {
   if (!value) return;
   await telnyx(env, "POST", "/compute/secrets", { secret_name: PREFIX + binding, secret_value: value });
-  console.log(`  ✓ ${PREFIX}${binding}`);
+  console.log("  ✓ secret stored");
 }
 // The link-signing key for the voice tools: generated once, then kept in .env.
 if (!env.TALK_SIGNING_KEY) {
