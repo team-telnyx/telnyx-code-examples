@@ -149,26 +149,25 @@ export async function setReleaseStatus(
   patch: { error?: string | null; summary?: string | null; release_url?: string | null; published_at?: string | null; email_subject?: string | null } = {},
 ): Promise<void> {
   const now = new Date().toISOString();
-  await env.DB.prepare(
-    `UPDATE releases SET status = ?, updated_at = ?,
-      error = COALESCE(?, error),
-      summary = COALESCE(?, summary),
-      release_url = COALESCE(?, release_url),
-      published_at = COALESCE(?, published_at),
-      email_subject = COALESCE(?, email_subject)
-     WHERE id = ?`,
-  )
-    .bind(
-      status,
-      now,
-      patch.error ?? null,
-      patch.summary ?? null,
-      patch.release_url ?? null,
-      patch.published_at ?? null,
-      patch.email_subject ?? null,
-      releaseId,
-    )
-    .run();
+  // Only fields present in the patch are written, so a success can clear the
+  // error (error: null) while a plain status change leaves it untouched.
+  const sets = ["status = ?", "updated_at = ?"];
+  const binds: unknown[] = [status, now];
+  const columns: Array<[string, unknown]> = [
+    ["error", patch.error],
+    ["summary", patch.summary],
+    ["release_url", patch.release_url],
+    ["published_at", patch.published_at],
+    ["email_subject", patch.email_subject],
+  ];
+  for (const [col, value] of columns) {
+    if (value !== undefined) {
+      sets.push(`${col} = ?`);
+      binds.push(value);
+    }
+  }
+  binds.push(releaseId);
+  await env.DB.prepare(`UPDATE releases SET ${sets.join(", ")} WHERE id = ?`).bind(...binds).run();
 }
 
 /** Set (or add) the email subject chosen by the research agent. */

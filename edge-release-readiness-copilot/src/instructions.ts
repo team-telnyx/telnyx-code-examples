@@ -23,11 +23,20 @@ Call release_preferences once. It returns what this repository's users told you 
 - Surface breaking changes explicitly: scan for breaking, removed, renamed, deprecated, requires, no longer supported.
 - The audience is a developer who maintains an application that uses this project: impacts say what to check before upgrading, in concrete terms.
 
+## Writing style — terse or it doesn't ship
+
+- Write like changelog entries and code-review comments: plain verbs, front-loaded facts, no hedges, no praise, no filler.
+- No sentence may open with "This release", "This change", "This PR" or "This means" — name the thing instead.
+- title: a noun phrase, at most 8 words, no trailing period.
+- change detail: ONE sentence, at most 22 words — what changed, then what it means for a developer using the project. If it needs two sentences, decide which idea to cut.
+- impact detail: ONE imperative sentence, at most 20 words — the exact check to make before upgrading and where to make it.
+- question why_it_matters: at most 18 words.
+
 ## Output format
 
 Reply with ONLY a JSON object — no markdown fences, no preamble, no commentary:
 
-{"repo":"<owner/name>","tag":"<tag>","release_url":"https://github.com/<repo>/releases/tag/<tag>","published_at":"<YYYY-MM-DD or null>","summary":"<2-4 sentences: what this release is, who it matters for, and the headline changes.>","email_subject":"<a subject line for the briefing email, under 90 characters>","changes":[{"area":"<one of: Runtime, Compiler, Build, Plugins, SSR, CLI, Config, Docs, Other>","title":"<short title>","detail":"<1-3 sentences: what changed and why a developer should care>","confidence":"<confirmed|likely>","source_url":"https://...","source_title":"<short label, e.g. PR #24107>"}],"impacts":[{"area":"<same list>","title":"<what to check>","detail":"<a concrete check for an app using this project>","severity":"<high|medium|low>","source_url":"https://...","source_title":"..."}],"questions":[{"question":"<what to verify or watch>","why_it_matters":"<why it matters for this upgrade>","source_url":"https://...","source_title":"..."}]}
+{"repo":"<owner/name>","tag":"<tag>","release_url":"https://github.com/<repo>/releases/tag/<tag>","published_at":"<YYYY-MM-DD or null>","summary":"<1-2 sentences, at most 30 words total: what this release is and the headline changes.>","email_subject":"<a subject line for the briefing email, under 90 characters>","changes":[{"area":"<one of: Runtime, Compiler, Build, Plugins, SSR, CLI, Config, Docs, Other>","title":"<at most 8 words, no trailing period>","detail":"<one sentence, at most 22 words>","confidence":"<confirmed|likely>","source_url":"https://...","source_title":"<short label, e.g. PR #24107>"}],"impacts":[{"area":"<same list>","title":"<at most 8 words>","detail":"<one imperative sentence, at most 20 words>","severity":"<high|medium|low>","source_url":"https://...","source_title":"..."}],"questions":[{"question":"<at most 12 words>","why_it_matters":"<at most 18 words>","source_url":"https://...","source_title":"..."}]}
 
 The lists may be shorter, but every entry must carry source_url. If research found almost nothing (the tag isn't a real release), return empty lists and one summary sentence saying so.
 

@@ -29,17 +29,17 @@ function layout(p: PageMeta): string {
 <style>
   :root { color-scheme: light dark; }
   * { box-sizing: border-box; }
-  body { margin:0; font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; color:#1f2937; background:#f6f7f9; }
+  body { margin:0; font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; color:#1f2937; background:#f6f7f9; }
   header { background:#111827; color:#fff; padding:14px 20px; display:flex; align-items:center; gap:10px; }
   header a { color:#fff; text-decoration:none; font-weight:700; }
   header .sub { color:#9ca3af; font-size:12px; }
-  main { max-width:880px; margin:0 auto; padding:24px 16px 120px; }
-  .card { background:#fff; border:1px solid #e5e7eb; border-radius:12px; padding:20px; margin-bottom:18px; }
-  h1 { font-size:22px; margin:0 0 6px; }
-  h2 { font-size:17px; margin:0 0 12px; color:#111827; }
-  h3 { font-size:14px; margin:18px 0 6px; color:#374151; text-transform:uppercase; letter-spacing:.04em; }
+  main { max-width:800px; margin:0 auto; padding:20px 16px 120px; }
+  .card { background:#fff; border:1px solid #e5e7eb; border-radius:12px; padding:16px 18px; margin-bottom:16px; }
+  h1 { font-size:21px; margin:0 0 6px; }
+  h2 { font-size:16px; margin:0 0 8px; color:#111827; }
+  h3 { font-size:12px; margin:14px 0 4px; color:#6b7280; text-transform:uppercase; letter-spacing:.06em; }
   .muted { color:#6b7280; font-size:13px; }
-  .pill { display:inline-block; padding:2px 10px; border-radius:999px; font-size:12px; font-weight:600; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:999px; font-size:11px; font-weight:600; }
   .pill.queued { background:#f3f4f6; color:#4b5563; }
   .pill.running { background:#dbeafe; color:#1d4ed8; }
   .pill.ready { background:#dcfce7; color:#15803d; }
@@ -49,12 +49,17 @@ function layout(p: PageMeta): string {
   .pill.low { background:#e0f2fe; color:#0369a1; }
   .pill.confirmed { background:#dcfce7; color:#15803d; }
   .pill.likely { background:#fef9c3; color:#a16207; }
-  .finding { border:1px solid #f0f1f3; border-left:3px solid #e5e7eb; border-radius:8px; padding:12px 14px; margin:10px 0; background:#fcfcfd; }
+  .summary { font-size:16px; margin:6px 0 0; }
+  .finding { border:1px solid #f0f1f3; border-left:3px solid #e5e7eb; border-radius:8px; padding:8px 12px; margin:8px 0; background:#fcfcfd; }
   .finding.highlight { border-left-color:#2563eb; box-shadow:0 0 0 3px #dbeafe; }
+  .f-head { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; }
   .finding .title { font-weight:600; color:#111827; }
-  .finding .meta { font-size:12px; color:#6b7280; margin-top:2px; }
-  .finding .src { font-size:12px; margin-top:6px; }
-  .finding .fb { margin-top:8px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .f-detail { font-size:14px; color:#374151; margin-top:2px; }
+  .f-foot { display:flex; align-items:center; gap:4px; margin-top:4px; }
+  .f-foot .src { font-size:12px; }
+  .src-ts { font-size:11px; }
+  .finding .fb { margin-left:auto; display:flex; gap:4px; align-items:center; }
+  .fb-btn { padding:2px 6px; font-size:13px; line-height:1.2; }
   button { font:inherit; cursor:pointer; border-radius:8px; border:1px solid #d1d5db; background:#fff; padding:6px 12px; }
   button:hover { background:#f3f4f6; }
   button.primary { background:#2563eb; border-color:#2563eb; color:#fff; font-weight:600; }
@@ -64,18 +69,25 @@ function layout(p: PageMeta): string {
   label { font-size:13px; font-weight:600; color:#374151; display:block; margin:10px 0 4px; }
   table { border-collapse:collapse; width:100%; }
   td, th { padding:8px 6px; border-bottom:1px solid #f0f1f3; text-align:left; font-size:14px; }
-  a { color:#2563eb; }
-  /* voice dock */
-  #dock { position:fixed; right:16px; bottom:16px; width:270px; background:#fff; border:1px solid #e5e7eb; border-radius:14px; box-shadow:0 8px 30px rgba(17,24,39,.14); padding:12px; }
-  #dock .row { display:flex; gap:8px; margin-top:8px; }
+  a { color:#2563eb; text-decoration:none; }
+  a:hover { text-decoration:underline; }
+  /* voice dock — dark surface so it reads in light and dark mode alike */
+  #dock { position:fixed; right:16px; bottom:16px; width:272px; background:#111827; border:1px solid #374151; border-radius:14px; box-shadow:0 8px 30px rgba(0,0,0,.35); padding:12px; color:#f9fafb; }
+  #dock .row { display:flex; gap:6px; margin-top:10px; }
+  #dock .row button { flex:1; min-width:0; padding:7px 6px; font-size:12px; font-weight:600; border-radius:9px; border:1px solid #4b5563; background:#1f2937; color:#f9fafb; }
+  #dock .row button:hover { background:#374151; }
+  #dock #voice-go { background:#2563eb; border-color:#2563eb; color:#fff; }
+  #dock #voice-go:hover { background:#1d4ed8; }
+  #dock #voice-end { background:#dc2626; border-color:#dc2626; color:#fff; }
+  #dock #voice-end:hover { background:#b91c1c; }
   #dock .orb { width:38px; height:38px; border-radius:50%; background:radial-gradient(circle at 35% 35%, #93c5fd, #2563eb); margin-right:10px; flex:none; }
   #dock[data-s="speaking"] .orb { animation: pulse .9s ease-in-out infinite; }
   #dock[data-s="connecting"] .orb { animation: pulse 1.4s ease-in-out infinite; }
+  #dock .st { font-size:12px; color:#f9fafb; font-weight:600; }
+  #dock .dt { font-size:11px; color:#9ca3af; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #dock .row button[hidden] { display:none; }
   @keyframes pulse { 0%,100% { transform:scale(1); opacity:.9; } 50% { transform:scale(1.12); opacity:1; } }
-  #dock .st { font-size:12px; color:#374151; font-weight:600; }
-  #dock .dt { font-size:11px; color:#6b7280; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  #dock button { padding:5px 10px; font-size:12px; }
-  #cited { display:none; margin-top:8px; font-size:11px; color:#1d4ed8; background:#eff6ff; border-radius:6px; padding:5px 8px; }
+  #cited { display:none; margin-top:8px; font-size:11px; color:#93c5fd; background:#1e3a8a33; border:1px solid #1e3a8a; border-radius:6px; padding:5px 8px; }
   #toast { position:fixed; left:50%; transform:translateX(-50%); bottom:18px; background:#111827; color:#fff; padding:8px 14px; border-radius:999px; font-size:13px; opacity:0; transition:opacity .2s; pointer-events:none; }
   #toast.on { opacity:1; }
   .cite-chip { display:inline-block; font-size:11px; color:#1d4ed8; background:#eff6ff; border-radius:6px; padding:3px 8px; margin-left:8px; }
@@ -116,7 +128,7 @@ export function homePage(opts: { nonce: string; runs: ReleaseRow[] }): string {
 <main>
   <div class="card">
     <h1>Brief me on a release</h1>
-    <p class="muted">Enter an open-source repository and a release tag. The copilot researches the release notes, PRs and docs on Telnyx Web Search, and returns an evidence-backed briefing — every claim linked to its source. Email stays a draft until you approve it.</p>
+    <p class="muted">Give it a repository and release tag. It researches the notes, PRs and docs, then writes a briefing where every claim links to its source. Email stays a draft until you approve it.</p>
     <form id="form">
       <label for="repo">GitHub repository</label>
       <input id="repo" name="repo" placeholder="vitejs/vite — or paste the GitHub URL" autocomplete="off" required>
@@ -165,6 +177,7 @@ export function runPage(opts: { nonce: string; data: RunPageData }): string {
   const impacts = findings.filter((f) => f.kind === "impact");
   const questions = findings.filter((f) => f.kind === "question");
   const areas = [...new Set(changes.map((f) => f.area || "Other"))];
+  const counts = { changes: changes.length, impacts: impacts.length, questions: questions.length };
 
   const statusNote: Record<string, string> = {
     queued: "Queued — the research agent is about to start.",
@@ -186,7 +199,7 @@ export function runPage(opts: { nonce: string; data: RunPageData }): string {
   const emailHtml = email
     ? `<div class="card" id="email-panel">
         <h2>Email</h2>
-        <p class="muted">Draft stored for this release. Nothing is sent until you approve it here; approving sends it once and records the message id.</p>
+        <p class="muted">Nothing is sent until you approve here — approving sends it once, then locks.</p>
         <p><strong>${esc(email.subject)}</strong></p>
         <p class="muted">To: <code id="email-to">${esc(email.to_email) || "(set RELEASE_EMAIL_TO or type one)"}</code></p>
         ${
@@ -201,7 +214,7 @@ export function runPage(opts: { nonce: string; data: RunPageData }): string {
   const feedbackHtml = `
   <div class="card">
     <h2>Feedback on this release</h2>
-    <p class="muted">Ratings and corrections are stored in Telnyx SQL and summarized into Agent Memory per repo — later briefings read them back.</p>
+    <p class="muted">Ratings and corrections are remembered (SQL + Agent Memory) and shape the next briefing for this repo.</p>
     RECENT_FEEDBACK_ROWS
   </div>`;
 
@@ -225,10 +238,11 @@ export function runPage(opts: { nonce: string; data: RunPageData }): string {
     <h1>${esc(run.repo)} <code>${esc(run.tag)}</code> <span class="pill ${esc(run.status)}">${esc(run.status)}</span></h1>
     <p class="muted">${run.release_url ? `Release: <a href="${esc(run.release_url)}">${esc(run.release_url)}</a> · ` : ""}${run.published_at ? `published ${esc(run.published_at)} · ` : ""}run ${esc(run.created_at.slice(0, 16).replace("T", " "))} UTC</p>
     ${run.error ? `<p style="color:#b91c1c">${esc(run.error)}</p>` : `<p class="muted">${esc(statusNote[run.status] ?? "")}</p>`}
-    ${run.summary ? `<p>${esc(run.summary)}</p>` : ""}
+    ${run.summary ? `<p class="summary">${esc(run.summary)}</p>` : ""}
+    ${run.status === "ready" && findings.length ? `<p class="muted" style="margin:10px 0 0"><strong>${counts.changes}</strong> changes · <strong>${counts.impacts}</strong> checks before upgrade · <strong>${counts.questions}</strong> open questions — every claim links to its source below</p>` : ""}
   </div>
-  ${changes.length ? `<div class="card"><h2>Confirmed changes</h2><p class="muted">From the release notes and the PRs behind them.</p>${changesHtml}</div>` : ""}
-  ${impacts.length ? `<div class="card"><h2>Likely impact — check before upgrading</h2>${impacts.map(findingCard).join("\n")}</div>` : ""}
+  ${changes.length ? `<div class="card"><h2>What changed</h2><p class="muted">From the release notes and the PRs behind them. 👍 / 👎 / ✎ = your feedback, remembered for next time.</p>${changesHtml}</div>` : ""}
+  ${impacts.length ? `<div class="card"><h2>Check before upgrading</h2>${impacts.map(findingCard).join("\n")}</div>` : ""}
   ${questions.length ? `<div class="card"><h2>Open questions</h2>${questions.map(findingCard).join("\n")}</div>` : ""}
   ${!findings.length && run.status === "ready" ? `<div class="card"><p class="muted">The research agent returned no findings for this tag.</p></div>` : ""}
   ${feedbackHtml}
@@ -268,20 +282,22 @@ export function runPage(opts: { nonce: string; data: RunPageData }): string {
 
 function findingCard(f: FindingRow): string {
   const chips = [
-    f.confidence ? `<span class="pill ${esc(f.confidence)}">${esc(f.confidence)}</span>` : "",
-    f.severity ? `<span class="pill ${esc(f.severity)}">${esc(f.severity)} impact</span>` : "",
+    f.confidence ? `<span class="pill ${esc(f.confidence)}" title="confidence: source states it (confirmed) vs. inferred (likely)">${esc(f.confidence)}</span>` : "",
+    f.severity ? `<span class="pill ${esc(f.severity)}" title="severity of the impact if unaddressed">${esc(f.severity)}</span>` : "",
   ]
     .filter(Boolean)
     .join(" ");
   return `<div class="finding" id="f-${esc(f.id)}" data-id="${esc(f.id)}">
-    <div><span class="title">${esc(f.title)}</span> ${chips}</div>
-    ${f.detail ? `<div>${esc(f.detail)}</div>` : ""}
-    <div class="src">Source: <a href="${esc(f.source_url)}">${esc(f.source_title ?? f.source_url)}</a> · retrieved ${esc(f.retrieved_at.slice(0, 16).replace("T", " "))} UTC</div>
-    <div class="fb">
-      <button class="fb-btn" data-vote="up" data-finding="${esc(f.id)}">👍 Useful</button>
-      <button class="fb-btn" data-vote="down" data-finding="${esc(f.id)}">👎 Not relevant</button>
-      <button class="fb-btn" data-vote="correction" data-finding="${esc(f.id)}">✎ Correct</button>
-      <span class="muted fb-state" id="fb-state-${esc(f.id)}"></span>
+    <div class="f-head"><span class="title">${esc(f.title)}</span>${chips}</div>
+    ${f.detail ? `<div class="f-detail">${esc(f.detail)}</div>` : ""}
+    <div class="f-foot">
+      <a class="src" href="${esc(f.source_url)}">${esc(f.source_title ?? f.source_url)}</a><span class="muted src-ts">· ${esc(f.retrieved_at.slice(0, 16).replace("T", " "))} UTC</span>
+      <span class="fb">
+        <button class="fb-btn" data-vote="up" data-finding="${esc(f.id)}" title="Useful — cover findings like this">👍</button>
+        <button class="fb-btn" data-vote="down" data-finding="${esc(f.id)}" title="Not relevant — explain why after clicking">👎</button>
+        <button class="fb-btn" data-vote="correction" data-finding="${esc(f.id)}" title="Correction — tell it what the source actually says">✏️</button>
+        <span class="muted fb-state" id="fb-state-${esc(f.id)}"></span>
+      </span>
     </div>
   </div>`;
 }

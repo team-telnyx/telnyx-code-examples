@@ -84,6 +84,7 @@ export class ReleaseCopilot extends ManagedAgent<AppEnv> {
       const rows = reportRows(report, new Date().toISOString());
       await upsertReleaseEmailSubject(this.agentEnv, releaseId, report.email_subject ?? emailSubjectOf(run.repo, run.tag));
       await setReleaseStatus(this.agentEnv, releaseId, RELEASE_STATUS.READY, {
+        error: null,
         summary: report.summary,
         release_url: report.release_url || `https://github.com/${run.repo}/releases/tag/${run.tag}`,
         published_at: report.published_at || null,
