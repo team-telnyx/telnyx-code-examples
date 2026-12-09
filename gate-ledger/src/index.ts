@@ -340,16 +340,32 @@ export default {
 
 /**
  * Resolve an instance's `gateway_url` from the control plane (the public
- * `api.telnyx.com` API — no network binding needed for this call).
+ * `api.telnyx.com` API — no network binding needed for this call). Transient
+ * control-plane failures (429/5xx, connection resets) are retried: the demo
+ * traffic generator must not die on one blip from the Telnyx API.
  */
+const controlPlaneSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
 async function gatewayUrlFor(env: Env, instanceId: string): Promise<string | null> {
   const apiKey = await env.SECRETS.get("TELNYX_API_KEY");
   if (!apiKey) throw new Error("TELNYX_API_KEY is not configured");
   const base = process.env.TELNYX_API_BASE ?? "https://api.telnyx.com/v2";
-  const res = await fetch(`${base}/agent_gateways/${encodeURIComponent(instanceId)}`, {
-    headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" },
-  });
-  if (!res.ok) throw new Error(`Agent Gateway ${res.status}: ${(await res.text()).slice(0, 200)}`);
-  const { data } = (await res.json()) as { data?: { gateway_url?: string | null } };
-  return data?.gateway_url ?? null;
+  const url = `${base}/agent_gateways/${encodeURIComponent(instanceId)}`;
+  let lastErr = "gateway_url lookup failed";
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const res = await fetch(url, { headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" } });
+      if (res.ok) {
+        const { data } = (await res.json()) as { data?: { gateway_url?: string | null } };
+        return data?.gateway_url ?? null;
+      }
+      lastErr = `Agent Gateway GET -> ${res.status}: ${(await res.text()).slice(0, 160)}`;
+      if (res.status !== 429 && res.status < 500) throw Object.assign(new Error(lastErr), { fatal: true });
+    } catch (err) {
+      if ((err as { fatal?: boolean }).fatal) throw err;
+      lastErr = (err as Error).message || String(err);
+    }
+    if (attempt < 3) await controlPlaneSleep(400 * attempt);
+  }
+  throw new Error(lastErr);
 }

@@ -25,16 +25,16 @@ name = "STAGING_KEY_VALUE"
 # The deployed worker becomes a peer of this interface and reaches the
 # instance's gateway_url through env.GATEWAY_NET.fetch().
 [network.GATEWAY_NET]
-id = "<wireguard-interface-uuid>"
+id = "550fc5a5-ffbe-4050-b80f-4630ac133509"
 
 [storage.sqldb.LEDGER_DB]
-id = "<sqldb-namespace-uuid>"
+id = "de28b1e3-9d77-49e1-8151-d4b1a6a779d7"
 
 # Non-binding configuration. Plain [env_vars] keys reach the function only;
 # the ledger actor reads the tuning knobs too, so they live under the shared
 # scope (function + every actor type) and are read via process.env.
 [env_vars]
-AGENT_GATEWAY_INSTANCE_ID = ""
+AGENT_GATEWAY_INSTANCE_ID = "1cfb7ad0-62fd-49c0-ad0f-f41ef75d833f"
 
 [env_vars.shared]
 SWEEP_EVERY = "3600"
@@ -43,3 +43,6 @@ BLOCK_TTL = "60"
 DORMANT_DAYS = "7"
 TELNYX_API_BASE = "https://api.telnyx.com/v2"
 
+[edge_compute]
+func_id = "d28f6dda-d4ae-410e-adb9-9af211216cd5"
+func_name = "gate-ledger"

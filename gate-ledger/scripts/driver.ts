@@ -103,21 +103,34 @@ function loadDemo(): DemoFile {
 
 let demoFile: DemoFile;
 
+/** Transient upstream failures (control-plane 5xx blips) are worth one or two retries before giving up. */
+const retryableStatus = (status: number): boolean => status === 429 || status >= 500;
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
 async function desk(): Promise<DeskBookJson> {
-  const res = await fetch(`${workerUrl}/desk`);
-  if (!res.ok) throw new Error(`desk read failed (${res.status}): ${(await res.text()).slice(0, 200)}`);
-  return (await res.json()) as DeskBookJson;
+  let last: ApiError | undefined;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const res = await fetch(`${workerUrl}/desk`);
+    if (res.ok) return (await res.json()) as DeskBookJson;
+    last = new ApiError(res.status, await res.text());
+    if (!retryableStatus(res.status)) break;
+    await sleep(1_500 * attempt);
+  }
+  throw last;
 }
 
 async function drive(key: "support" | "staging", calls: number): Promise<DriveResult[]> {
-  const res = await fetch(`${workerUrl}/drive`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ key, calls }),
-  });
-  const raw = await res.text();
-  if (!res.ok) throw new ApiError(res.status, raw);
-  return (JSON.parse(raw) as { results: DriveResult[] }).results;
+  const body = JSON.stringify({ key, calls });
+  let last: ApiError | undefined;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const res = await fetch(`${workerUrl}/drive`, { method: "POST", headers: { "Content-Type": "application/json" }, body });
+    const raw = await res.text();
+    if (res.ok) return (JSON.parse(raw) as { results: DriveResult[] }).results;
+    last = new ApiError(res.status, raw);
+    if (!retryableStatus(res.status)) break;
+    await sleep(1_500 * attempt);
+  }
+  throw last;
 }
 
 function estUsd(results: DriveResult[]): number {
@@ -179,7 +192,12 @@ async function main(): Promise<void> {
   let flagged = false;
   while (Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 4_000));
-    book = await desk();
+    try {
+      book = await desk();
+    } catch {
+      process.stdout.write(`  ...desk read blipped, still polling\n`);
+      continue;
+    }
     const k = book.keys.find((x) => x.keyId === demoFile.support_key_id);
     if (k?.flags.budgetExceeded) {
       flagged = true;
