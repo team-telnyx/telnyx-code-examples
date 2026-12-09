@@ -25,7 +25,9 @@
 // provisions anything, and it never issues completions (that is POST /drive's
 // job once the worker is deployed).
 
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { loadDotEnv, say, sleep, telnyx } from "./lib";
 
@@ -33,6 +35,7 @@ const NETWORK_REGION = process.env.NETWORK_REGION ?? "ashburn-va";
 const NETWORK_NAME = "gate-ledger-demo";
 const GATEWAY_NAME = "gate-ledger-demo";
 const SQLDB_NAME = "gate-ledger-demo-db";
+const FUNC_NAME = "gate-ledger";
 
 interface Network {
   id: string;
@@ -62,6 +65,45 @@ function loadDemoFile(): Record<string, unknown> | null {
   } catch {
     return null;
   }
+}
+
+/** The worker's function identity: reuse what telnyx.toml already has, find the
+ * function by name on the account, or scaffold one with `telnyx-edge new-func`. */
+function ensureFuncId(): void {
+  const tomlPath = new URL("../telnyx.toml", import.meta.url);
+  const toml = readFileSync(tomlPath, "utf8");
+  if (/\[edge_compute\]/.test(toml)) {
+    say(`reusing [edge_compute] identity already in telnyx.toml`);
+    return;
+  }
+  let funcId: string | undefined;
+  const listed = execFileSync("telnyx-edge", ["list"], { encoding: "utf8", timeout: 60_000 });
+  const row = listed
+    .split("\n")
+    .map((l) => l.match(/^([0-9a-f-]{36})\s+(\S+)/))
+    .find((m) => m && m[2] === FUNC_NAME);
+  if (row) {
+    funcId = row[1];
+    say(`reusing function "${FUNC_NAME}" (${funcId})`);
+  } else {
+    const tmp = mkdtempSync(join(tmpdir(), "gate-ledger-func-"));
+    try {
+      execFileSync("telnyx-edge", ["new-func", "--name", FUNC_NAME, "--language", "ts"], {
+        cwd: tmp,
+        encoding: "utf8",
+        timeout: 120_000,
+      });
+      const scaffold = readFileSync(join(tmp, FUNC_NAME, "func.toml"), "utf8");
+      funcId = scaffold.match(/func_id\s*=\s*"([0-9a-f-]{36})"/)?.[1];
+      if (!funcId) throw new Error("could not read the function id from the scaffold");
+      say(`created function "${FUNC_NAME}" (${funcId})`);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  }
+  const block = `\n[edge_compute]\nfunc_id = "${funcId}"\nfunc_name = "${FUNC_NAME}"\n`;
+  writeFileSync(tomlPath, toml + block);
+  say(`stamped [edge_compute] into telnyx.toml`);
 }
 
 /** The demo's SQL database for the ledger — env override, reuse by name, or create. */
@@ -124,10 +166,11 @@ function stampTelnyxToml(instanceId: string, interfaceId: string, sqldbId: strin
   return true;
 }
 
-/** Find the demo's own network by name — provisioning is idempotent, never touches other networks. */
+/** Find the demo's own network by name — provisioning is idempotent, never touches other networks.
+ * Note: telnyx() already unwraps the `data` envelope, so these helpers work with bare arrays. */
 async function ensureNetwork(): Promise<Network> {
-  const found = await telnyx<{ data?: Network[] }>("GET", `/networks?filter[name]=${encodeURIComponent(NETWORK_NAME)}`);
-  const existing = (found.data ?? []).find((n) => n.name === NETWORK_NAME);
+  const found = await telnyx<Network[]>("GET", `/networks?filter[name]=${encodeURIComponent(NETWORK_NAME)}`);
+  const existing = (Array.isArray(found) ? found : [found]).find((n) => n.name === NETWORK_NAME);
   if (existing) {
     say(`reusing dedicated network "${existing.name}" (${existing.id})`);
     return existing;
@@ -139,11 +182,11 @@ async function ensureNetwork(): Promise<Network> {
 
 /** Find (or create) the demo's WireGuard Interface on its network; `name` is required by the API. */
 async function ensureInterface(networkId: string): Promise<string> {
-  const listed = await telnyx<{ data?: Array<{ id: string; status: string }> }>(
+  const listed = await telnyx<Array<{ id: string; status: string }>>(
     "GET",
     `/wireguard_interfaces?filter[network_id]=${encodeURIComponent(networkId)}`
   );
-  let iface = (listed.data ?? [])[0];
+  let iface = (Array.isArray(listed) ? listed : [listed])[0];
   if (!iface) {
     say(`creating WireGuard Interface "${NETWORK_NAME}" in ${NETWORK_REGION} ($0/month — the SIP variant carries the MRC) ...`);
     iface = await telnyx<{ id: string; status: string }>("POST", "/wireguard_interfaces", {
@@ -167,8 +210,8 @@ async function ensureInterface(networkId: string): Promise<string> {
 }
 
 async function createGateway(ifaceId: string): Promise<Gateway> {
-  const found = await telnyx<{ data?: Gateway[] }>("GET", "/agent_gateways");
-  const existing = (found.data ?? []).find((g) => g.name === GATEWAY_NAME);
+  const found = await telnyx<Gateway[]>("GET", "/agent_gateways");
+  const existing = (Array.isArray(found) ? found : [found]).find((g) => g.name === GATEWAY_NAME);
   if (existing) {
     say(`reusing Agent Gateway instance ${existing.id} (status=${existing.status}, created ${existing.created_at})`);
     if (existing.created_at < "2026-10-29") {
@@ -198,8 +241,8 @@ async function waitForReady(gw: Gateway): Promise<Gateway> {
 
 /** Issue any of the demo keys that do not exist yet; reuse the ones that do. */
 async function ensureKeys(gatewayId: string, budget: number): Promise<{ support: GatewayKey; staging: GatewayKey }> {
-  const existing = (await telnyx<{ data?: Array<GatewayKey> }>("GET", `/agent_gateways/${gatewayId}/keys`)).data ?? [];
-  const find = (name: string) => existing.find((k) => k.name === name);
+  const existing = await telnyx<GatewayKey[]>("GET", `/agent_gateways/${gatewayId}/keys`);
+  const find = (name: string) => (Array.isArray(existing) ? existing : [existing]).find((k) => k.name === name);
   let support: GatewayKey | undefined = find("support");
   if (!support) {
     support = await telnyx<GatewayKey>("POST", `/agent_gateways/${gatewayId}/keys`, { name: "support", max_budget: budget, budget_resets_every: "30d" });
@@ -282,6 +325,7 @@ async function main(): Promise<void> {
   writeFileSync(new URL("../.gate-ledger-demo.json", import.meta.url), JSON.stringify(state, null, 2) + "\n");
   say(`saved .gate-ledger-demo.json (ids and budgets only — key values live in worker secrets)`);
 
+  ensureFuncId();
   if (stampTelnyxToml(gw.id, interfaceId as string, sqldbId)) {
     say(`stamped AGENT_GATEWAY_INSTANCE_ID + [network.GATEWAY_NET].id into telnyx.toml`);
     say(`next: telnyx-edge types && telnyx-edge ship`);
