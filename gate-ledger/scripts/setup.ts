@@ -28,6 +28,8 @@ import { execFileSync } from "node:child_process";
 import { loadDotEnv, say, sleep, telnyx } from "./lib";
 
 const NETWORK_REGION = process.env.NETWORK_REGION ?? "ashburn-va";
+const NETWORK_NAME = "gate-ledger-demo";
+const GATEWAY_NAME = "gate-ledger-demo";
 
 interface Network {
   id: string;
@@ -90,19 +92,36 @@ function stampTelnyxToml(instanceId: string, interfaceId: string): boolean {
   return true;
 }
 
-async function createNetwork(): Promise<Network> {
-  const name = `gate-ledger-demo-${Date.now().toString(36)}`;
-  const net = await telnyx<Network>("POST", "/networks", { name });
-  say(`created dedicated network "${name}" (${net.id})`);
+/** Find the demo's own network by name — provisioning is idempotent, never touches other networks. */
+async function ensureNetwork(): Promise<Network> {
+  const found = await telnyx<{ data?: Network[] }>("GET", `/networks?filter[name]=${encodeURIComponent(NETWORK_NAME)}`);
+  const existing = (found.data ?? []).find((n) => n.name === NETWORK_NAME);
+  if (existing) {
+    say(`reusing dedicated network "${existing.name}" (${existing.id})`);
+    return existing;
+  }
+  const net = await telnyx<Network>("POST", "/networks", { name: NETWORK_NAME });
+  say(`created dedicated network "${NETWORK_NAME}" (${net.id})`);
   return net;
 }
 
-async function createInterface(networkId: string): Promise<string> {
-  say(`creating WireGuard Interface in ${NETWORK_REGION} ($0/month — the SIP variant carries the MRC) ...`);
-  const iface = await telnyx<{ id: string; status: string }>("POST", "/wireguard_interfaces", {
-    network_id: networkId,
-    region_code: NETWORK_REGION,
-  });
+/** Find (or create) the demo's WireGuard Interface on its network; `name` is required by the API. */
+async function ensureInterface(networkId: string): Promise<string> {
+  const listed = await telnyx<{ data?: Array<{ id: string; status: string }> }>(
+    "GET",
+    `/wireguard_interfaces?filter[network_id]=${encodeURIComponent(networkId)}`
+  );
+  let iface = (listed.data ?? [])[0];
+  if (!iface) {
+    say(`creating WireGuard Interface "${NETWORK_NAME}" in ${NETWORK_REGION} ($0/month — the SIP variant carries the MRC) ...`);
+    iface = await telnyx<{ id: string; status: string }>("POST", "/wireguard_interfaces", {
+      name: NETWORK_NAME,
+      network_id: networkId,
+      region_code: NETWORK_REGION,
+    });
+  } else {
+    say(`reusing WireGuard Interface ${iface.id} (status ${iface.status})`);
+  }
   const deadline = Date.now() + 5 * 60 * 1000;
   let status = iface.status;
   while (status !== "provisioned" && status !== "failed") {
@@ -116,10 +135,23 @@ async function createInterface(networkId: string): Promise<string> {
 }
 
 async function createGateway(ifaceId: string): Promise<Gateway> {
-  const name = `gate-ledger-demo-${Date.now().toString(36)}`;
-  say(`creating Agent Gateway instance "${name}" on interface ${ifaceId} ...`);
-  const gw = await telnyx<Gateway>("POST", "/agent_gateways", { name, wireguard_interface_id: ifaceId });
+  const found = await telnyx<{ data?: Gateway[] }>("GET", "/agent_gateways");
+  const existing = (found.data ?? []).find((g) => g.name === GATEWAY_NAME);
+  if (existing) {
+    say(`reusing Agent Gateway instance ${existing.id} (status=${existing.status}, created ${existing.created_at})`);
+    if (existing.created_at < "2026-10-29") {
+      say(`  ⚠ created before 2026-10-29: budgets enforce only on newer instances (AIPLAT-1630) — prefer a fresh one`);
+    }
+    return waitForReady(existing);
+  }
+  say(`creating Agent Gateway instance "${GATEWAY_NAME}" on interface ${ifaceId} ...`);
+  const gw = await telnyx<Gateway>("POST", "/agent_gateways", { name: GATEWAY_NAME, wireguard_interface_id: ifaceId });
   say(`  instance ${gw.id} status=${gw.status} — waiting for ready (pending -> provisioning -> ready)`);
+  return waitForReady(gw);
+}
+
+/** Poll a gateway until it is `ready` (or `failed`). */
+async function waitForReady(gw: Gateway): Promise<Gateway> {
   const deadline = Date.now() + 10 * 60 * 1000;
   let current = gw.status;
   while (current !== "ready" && current !== "failed") {
@@ -174,18 +206,11 @@ async function main(): Promise<void> {
   const reused = loadDemoFile();
 
   // 1. Dedicated network + interface (never touches anything pre-existing)
-  let interfaceId = reused?.wireguard_interface_id as string | undefined;
-  let networkId = reused?.network_id as string | undefined;
-  if (!interfaceId) {
-    const net = await createNetwork();
-    networkId = net.id;
-    interfaceId = await createInterface(net.id);
-  } else {
-    say(`reusing demo interface ${interfaceId} from the previous run (.gate-ledger-demo.json)`);
-  }
+  const net = await ensureNetwork();
+  const interfaceId = await ensureInterface(net.id);
   say(`demo interface ready: ${interfaceId}`);
 
-  // 2. Gateway instance
+  // 2. Gateway instance (reused by the saved/env id, by name, or created fresh)
   let gw: Gateway;
   const existingInstanceId = process.env.AGENT_GATEWAY_INSTANCE_ID ?? (reused?.id as string | undefined);
   if (existingInstanceId) {
@@ -194,9 +219,9 @@ async function main(): Promise<void> {
     if (gw.created_at < "2026-10-29") {
       say(`  ⚠ created before 2026-10-29: budgets enforce only on newer instances (AIPLAT-1630) — prefer a fresh one`);
     }
-    if (gw.status !== "ready") throw new Error(`instance ${gw.id} is ${gw.status}, not ready`);
+    gw = await waitForReady(gw);
   } else {
-    gw = await createGateway(interfaceId as string);
+    gw = await createGateway(interfaceId);
   }
 
   // 3. Keys (new values are shown once by the API and pushed straight to the
@@ -210,7 +235,7 @@ async function main(): Promise<void> {
   const state = {
     id: gw.id,
     name: gw.name,
-    network_id: networkId ?? null,
+    network_id: net.id,
     wireguard_interface_id: interfaceId,
     gateway_url: gw.gateway_url,
     support_key_id: support.id,
