@@ -16,6 +16,14 @@ async function run(): Promise<void> {
 
   assert(typeof worker.fetch === "function", "default export exposes fetch()");
 
+  // POST /drive validation — an unknown key must 400 before any env binding is touched.
+  const driveRes = await worker.fetch(
+    new Request("https://worker.internal/drive", { method: "POST", body: JSON.stringify({ key: "nope" }) }),
+    {} as never
+  );
+  assert(driveRes.status === 400, "POST /drive rejects unknown keys with 400 before touching bindings");
+  assert((await driveRes.json() as { error?: string }).error?.includes("support"), "POST /drive names the valid keys in its error");
+
   const probe = Object.create(GateLedger.prototype) as { initialState(): Record<string, unknown> };
   const st = probe.initialState();
   assert(st.instanceId === "", "initialState.instanceId is empty");

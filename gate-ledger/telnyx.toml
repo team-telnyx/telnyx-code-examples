@@ -10,6 +10,23 @@ type = "GateLedger"
 binding = "TELNYX_API_KEY"
 name = "TELNYX_API_KEY"
 
+# Demo key values (pushed by `npm run setup` via `telnyx-edge secrets add`).
+# The ledger never uses them; the demo traffic generator at POST /drive does.
+[[secrets]]
+binding = "SUPPORT_KEY_VALUE"
+name = "SUPPORT_KEY_VALUE"
+
+[[secrets]]
+binding = "STAGING_KEY_VALUE"
+name = "STAGING_KEY_VALUE"
+
+# Private network the Agent Gateway instance serves on. `npm run setup` stamps
+# the WireGuard Interface UUID it provisions (demo-owned, $0/mo) into `id`.
+# The deployed worker becomes a peer of this interface and reaches the
+# instance's gateway_url through env.GATEWAY_NET.fetch().
+[network.GATEWAY_NET]
+id = "<wireguard-interface-uuid>"
+
 [storage.sqldb.LEDGER_DB]
 id = "<sqldb-namespace-uuid>"
 

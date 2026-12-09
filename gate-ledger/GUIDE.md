@@ -33,7 +33,7 @@ The demo moment: the ledger warns the instant the support key crosses 80% of its
 - Node.js 20+
 - A Telnyx account with Agent Gateway enabled
 - The `telnyx-edge` CLI
-- A provisioned WireGuard Interface on the account (reused by `npm run setup` — it never creates one, because interfaces carry a recurring charge)
+- A dedicated WireGuard Interface, created by `npm run setup` ($0/month — it never touches any other network on the account)
 - Budget enforcement only applies to instances created on or after 2026‑10‑29, which is why `npm run setup` creates a fresh instance
 
 Authenticate the CLI once:
@@ -49,7 +49,7 @@ telnyx-edge auth api-key set <YOUR_TELNYX_API_KEY>
 ```
 gate-ledger/
 ├── src/
-│   ├── index.ts          # the GateLedger actor + the POST /adopt and GET /desk routes
+│   ├── index.ts          # the GateLedger actor + the POST /adopt, GET /desk and POST /drive routes
 │   ├── book.ts           # DeskBook/DeskKey types — shared by the actor and the desk UI
 │   └── desk-page.ts      # the one-page desk UI (GET /desk?format=html), zero dependencies
 ├── scripts/
@@ -67,7 +67,7 @@ gate-ledger/
 `src/index.ts` is the whole sample. It exports two things:
 
 1. `class GateLedger extends Agent<Env, LedgerState>` — the audit book
-2. a default `fetch` handler — the thin `POST /adopt` route that births the actor, and the read-only `GET /desk` route that serves the book (JSON, or the desk UI page)
+2. a default `fetch` handler — the thin `POST /adopt` route that births the actor, the read-only `GET /desk` route that serves the book (JSON, or the desk UI page), and `POST /drive`, the demo traffic generator that reaches the instance through the `GATEWAY_NET` network binding
 
 The scripts are thin clients: they hold no ledger state. `setup.ts` provisions real resources once, `driver.ts` generates real traffic, `desk.ts` renders what the actor serves. There is no separate ops app. The "ops app" in the demo flow *is* that route.
 
@@ -90,6 +90,23 @@ type    = "GateLedger"
 binding = "TELNYX_API_KEY"
 name    = "TELNYX_API_KEY"
 
+# Demo key values (pushed by `npm run setup` via `telnyx-edge secrets add`).
+# The ledger never reads them; the demo traffic generator at POST /drive does.
+[[secrets]]
+binding = "SUPPORT_KEY_VALUE"
+name    = "SUPPORT_KEY_VALUE"
+
+[[secrets]]
+binding = "STAGING_KEY_VALUE"
+name    = "STAGING_KEY_VALUE"
+
+# Private network the Agent Gateway instance serves on. `npm run setup` stamps
+# the WireGuard Interface UUID it provisions (demo-owned, $0/mo) into `id`.
+# The deployed worker becomes a peer of this interface and reaches the
+# instance's gateway_url through env.GATEWAY_NET.fetch().
+[network.GATEWAY_NET]
+id = "<wireguard-interface-uuid>"
+
 [storage.sqldb.LEDGER_DB]
 id = "<sqldb-namespace-uuid>"
 ```
@@ -100,7 +117,8 @@ Those map directly onto the `Env` interface at the top of `src/index.ts`:
 |---|---|---|
 | `LEDGER` | `ActorNamespace` | `env.LEDGER.idFromName(instanceId)` → the one actor for that gateway |
 | `LEDGER_DB` | `SqlDatabase` | `spend_rows` and `key_inventory` |
-| `SECRETS` | `Secrets` | `TELNYX_API_KEY` for the raw REST calls |
+| `SECRETS` | `Secrets` | `TELNYX_API_KEY` for the ledger's REST reads; `SUPPORT_KEY_VALUE` / `STAGING_KEY_VALUE` for the demo traffic at `POST /drive` |
+| `GATEWAY_NET` | `NetworkNamespace` | `env.GATEWAY_NET.fetch()` — the deployed worker is a peer of the demo interface, so this reaches the instance's private `gateway_url` |
 
 ### Environment variables
 
@@ -408,14 +426,19 @@ The ledger is **read-only** against the gateway. It never PATCHes a budget, neve
 
 ```
 setup (npm run setup)
-        provisions the demo: reuses a provisioned WireGuard Interface, creates a
-        fresh Agent Gateway instance, issues `support` (max_budget=$0.02/30d) and
-        `staging` (blocked=true via PATCH), saves .gate-ledger-demo.json, stamps
-        AGENT_GATEWAY_INSTANCE_ID into telnyx.toml, adopts the ledger.
+        provisions the demo: creates a DEDICATED network + WireGuard Interface
+        ($0/month — it never touches any other network on the account), creates a
+        fresh Agent Gateway instance on it, issues `support` (max_budget=$0.02/30d)
+        and `staging` (blocked=true via PATCH), pushes both key values to the
+        worker secrets, stamps AGENT_GATEWAY_INSTANCE_ID and the GATEWAY_NET
+        interface id into telnyx.toml, adopts the ledger.
 
-driver (npm run driver)
-        1. warms up: GET {gateway_url}/v1/models with the support key — free
-        2. drives GLM-5.3-Flash completions; est spend ticks up per call
+driver (npm run driver, local — talks only to the worker over HTTPS)
+        1. warms up: GET /desk confirms the ledger is adopted
+        2. drives GLM-5.3-Flash completions through POST /drive (the worker
+           holds the demo key values as secrets and reaches the instance's
+           gateway_url through its GATEWAY_NET network binding — no local
+           tunnel, no key values on the laptop); est spend ticks up per call
         3. est crosses WARN_PCT (80% of $0.02) → warn printed; calls continue
         4. gateway refuses with 422 budget_exceeded → refusal printed; loop ends
         5. polls the desk until the ledger flags budget_exceeded
@@ -500,7 +523,7 @@ Everything else is live, on purpose:
 - `npm run driver` generates real completions through the real gateway: the support key crosses `WARN_PCT`, the gateway refuses with `422 budget_exceeded`, and — after `BLOCK_TTL` — exactly one staging call, which the gateway refuses because the key is blocked.
 - The book fills only from the gateway's own spend logs. If the desk shows a flag, a refusal, or a violation, there is a real row behind it. Nothing is seeded, so you are never looking at a green desk and wondering whether it's real.
 
-Costs: the demo budget defaults to `$0.02` (`SUPPORT_BUDGET_USD`), so the whole run spends at most two cents on inference — plus the recurring charge for any WireGuard Interface the script reuses rather than creates.
+Costs: the demo budget defaults to `$0.02` (`SUPPORT_BUDGET_USD`), so the whole run spends at most two cents on inference — and nothing for networking: the demo's dedicated WireGuard Interface is $0/month (only the SIP variant carries an MRC).
 
 To re-run: `npm run setup` (idempotent — reuses the saved instance), `npm run driver`. Nothing in `src/index.ts` changes.
 

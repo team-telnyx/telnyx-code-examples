@@ -5,6 +5,10 @@
 // refusals, and pages when a blocked key serves traffic after BLOCK_TTL.
 // Desk = @rpc ledger() read through the Agent SDK stub binding — served as the
 // `npm run desk` CLI table and the one-page HTML at GET /desk (format=html).
+// POST /drive is the demo's traffic generator: it issues completions to the
+// instance through the GATEWAY_NET network binding with the demo keys held as
+// worker secrets, so everything runs on Telnyx — no local tunnel required.
+// The ledger actor itself stays read-only: two GETs against the gateway API.
 // ASSUMPTIONS: (1) Agent Gateway endpoints are untyped in the edge runtime, so
 // they are called via raw REST with the TELNYX_API_KEY secret. (2) Spend-log
 // rows carry no HTTP status code; a key is marked budget_exceeded from filed
@@ -19,12 +23,13 @@
 // substitutes; no secrets in code; parameterized SQL; deduped on row_id.
 
 import { Agent } from "@telnyx/edge-runtime";
-import type { ActorNamespace, ActorStub, IdFromNameOptions, Secrets, SqlDatabase } from "@telnyx/edge-runtime";
+import type { ActorNamespace, ActorStub, IdFromNameOptions, NetworkNamespace, Secrets, SqlDatabase } from "@telnyx/edge-runtime";
 import type { DeskBook, DeskKey } from "./book";
 import { deskPage } from "./desk-page";
 
 interface Env {
   SECRETS: Secrets; LEDGER: LedgerNamespace; LEDGER_DB: SqlDatabase;
+  GATEWAY_NET: NetworkNamespace;
   SWEEP_EVERY?: string; WARN_PCT?: string; BLOCK_TTL?: string;
   DORMANT_DAYS?: string; TELNYX_API_BASE?: string; AGENT_GATEWAY_INSTANCE_ID?: string;
 }
@@ -261,6 +266,60 @@ export default {
       }
     }
 
+    // POST /drive — the demo's traffic generator. Issues `calls` chat
+    // completions to the Agent Gateway instance through the GATEWAY_NET
+    // network binding (the deployed worker is a peer of the instance's
+    // interface), using the named demo key held as a worker secret. Returns
+    // per-call status codes and token usage only — never key material. The
+    // ledger does not use this route; the `npm run driver` script does.
+    if (req.method === "POST" && (url.pathname === "/drive" || url.pathname === "/drive/")) {
+      let body: { key?: unknown; calls?: unknown };
+      try { body = (await req.json()) as { key?: unknown; calls?: unknown }; } catch { return json({ error: "invalid JSON body" }, 400); }
+      const which = body?.key === "staging" ? "staging" : body?.key === "support" ? "support" : null;
+      if (!which) return json({ error: 'key must be "support" or "staging"' }, 400);
+      const calls = Math.floor(Number(body?.calls ?? 1));
+      if (!Number.isInteger(calls) || calls < 1 || calls > 25) return json({ error: "calls must be an integer between 1 and 25" }, 400);
+      if (!env.GATEWAY_NET) return json({ error: "GATEWAY_NET binding not configured — run npm run setup, then telnyx-edge types && telnyx-edge ship" }, 503);
+      const instanceId = env.AGENT_GATEWAY_INSTANCE_ID;
+      if (typeof instanceId !== "string" || instanceId.trim() === "") {
+        return json({ error: "AGENT_GATEWAY_INSTANCE_ID is not set — run npm run setup (it stamps telnyx.toml), then redeploy" }, 400);
+      }
+      try {
+        const secretName = which === "staging" ? "STAGING_KEY_VALUE" : "SUPPORT_KEY_VALUE";
+        const keyValue = await env.SECRETS.get(secretName);
+        if (!keyValue) return json({ error: `${secretName} secret is not set — run npm run setup (it pushes the demo key values), then redeploy` }, 400);
+        const gatewayUrl = await gatewayUrlFor(env, instanceId);
+        if (!gatewayUrl) return json({ error: "gateway instance has no gateway_url yet (not ready?)" }, 409);
+        const results: Array<{ status: number; refused: boolean; usage?: { prompt_tokens?: number; completion_tokens?: number } }> = [];
+        for (let i = 0; i < calls; i++) {
+          const res = await env.GATEWAY_NET.fetch(`${gatewayUrl.replace(/\/$/, "")}/v1/chat/completions`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${keyValue}`, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              model: "GLM-5.3-Flash",
+              max_tokens: 1500,
+              messages: [{ role: "user", content: "Count from 1 to 500, one number per line. No commentary, no markdown." }],
+            }),
+          });
+          const raw = await res.text();
+          let refused = false;
+          let usage: { prompt_tokens?: number; completion_tokens?: number } | undefined;
+          try {
+            const parsed = JSON.parse(raw) as { usage?: { prompt_tokens?: number; completion_tokens?: number } };
+            usage = parsed.usage;
+            if (raw.includes("budget_exceeded")) refused = true;
+          } catch { /* non-JSON (gateway error page) — status only */ }
+          if (res.status === 422) refused = true;
+          results.push({ status: res.status, refused, usage });
+          if (i < calls - 1) await new Promise((r) => setTimeout(r, 400));
+        }
+        return json({ key: which, calls, results }, 200);
+      } catch (err) {
+        console.error("drive failed:", (err as Error).message);
+        return json({ error: "drive failed" }, 500);
+      }
+    }
+
     if (req.method !== "POST" || url.pathname !== "/adopt") return json({ error: "not found" }, 404);
     if (!env.LEDGER) return json({ error: "LEDGER binding not configured" }, 500);
     let body: { instanceId?: unknown };
@@ -276,3 +335,19 @@ export default {
     }
   },
 };
+
+/**
+ * Resolve an instance's `gateway_url` from the control plane (the public
+ * `api.telnyx.com` API — no network binding needed for this call).
+ */
+async function gatewayUrlFor(env: Env, instanceId: string): Promise<string | null> {
+  const apiKey = await env.SECRETS.get("TELNYX_API_KEY");
+  if (!apiKey) throw new Error("TELNYX_API_KEY is not configured");
+  const base = env.TELNYX_API_BASE ?? "https://api.telnyx.com/v2";
+  const res = await fetch(`${base}/agent_gateways/${encodeURIComponent(instanceId)}`, {
+    headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" },
+  });
+  if (!res.ok) throw new Error(`Agent Gateway ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const { data } = (await res.json()) as { data?: { gateway_url?: string | null } };
+  return data?.gateway_url ?? null;
+}

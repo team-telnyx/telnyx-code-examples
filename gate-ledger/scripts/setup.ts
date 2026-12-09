@@ -1,49 +1,52 @@
 // gate-ledger setup — provisions the demo on the account, for real.
 //
-//   1. Resolves a WireGuard Interface (reuses WIREGUARD_INTERFACE_ID, or the
-//      first provisioned one on the account; never creates one on its own —
-//      interfaces carry a $10/month recurring charge).
-//   2. Creates an Agent Gateway instance (or reuses AGENT_GATEWAY_INSTANCE_ID)
-//      and waits for it to reach `ready`.
-//   3. Issues two keys: `support` (small max_budget — this is the key the demo
-//      drives to WARN_PCT and then into a 422 budget_exceeded) and `staging`
-//      (blocked via PATCH /keys/{key_id} — the compliance-hold key).
-//   4. Saves everything to .gate-ledger-demo.json (gitignored — key values are
-//      shown in the API response only) and adopts the ledger if WORKER_URL is
-//      set. It also stamps AGENT_GATEWAY_INSTANCE_ID into telnyx.toml so the
-//      deployed desk reads the right actor.
+//   1. Creates a DEDICATED private network + WireGuard Interface for the demo
+//      (`gate-ledger-demo`). Never reuses or touches any existing network on
+//      the account. A general-purpose WireGuard Interface is $0/month (per the
+//      Telnyx pricing table); only the SIP variant carries an MRC.
+//   2. Creates a fresh Agent Gateway instance on that interface (fresh so
+//      budget enforcement is active — instances created before 2026-10-29 do
+//      not enforce) and waits for `ready`.
+//   3. Issues two keys: `support` (small max_budget — the key the demo drives
+//      to WARN_PCT and into a 422 budget_exceeded) and `staging` (blocked via
+//      PATCH /keys/{key_id} — the compliance-hold key).
+//   4. Pushes both key values to the deployed worker as secrets
+//      (`telnyx-edge secrets add`) — the key values are shown in the create
+//      response only, and are never written to disk or the repo.
+//   5. Stamps AGENT_GATEWAY_INSTANCE_ID and the GATEWAY_NET interface id into
+//      telnyx.toml, saves .gate-ledger-demo.json (ids and budgets only), and
+//      adopts the ledger when WORKER_URL is set.
 //
 //   npm run setup
 //
 // The ledger only reads the gateway — this script is the only piece that
-// mutates anything, and it never issues completions (that is the driver's job).
+// provisions anything, and it never issues completions (that is POST /drive's
+// job once the worker is deployed).
 
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { loadDotEnv, say, sleep, telnyx } from "./lib";
 
-const NETWORK_STUB_NOTE = `no provisioned WireGuard Interface found.
-  create one (it carries a \$10/month recurring charge), then re-run:
-    telnyx-edge network create gate-ledger-demo
-    telnyx-edge network interface create gate-ledger-demo --region ashburn-va --wait
-  or set WIREGUARD_INTERFACE_ID in .env to an existing interface.`;
+const NETWORK_REGION = process.env.NETWORK_REGION ?? "ashburn-va";
 
+interface Network {
+  id: string;
+  name: string;
+}
 interface Gateway {
   id: string;
   name: string;
   status: string;
   gateway_url: string | null;
   wireguard_interface_id: string;
-  network_id: string;
   created_at: string;
 }
-
 interface GatewayKey {
   id: string;
   key?: string;
   name?: string;
   max_budget?: number | null;
   budget_resets_every?: string | null;
-  spend?: number;
   budget_resets_at?: string | null;
   blocked?: boolean;
 }
@@ -56,43 +59,59 @@ function loadDemoFile(): Record<string, unknown> | null {
   }
 }
 
-function stampTelnyxToml(instanceId: string): boolean {
+function stampTelnyxToml(instanceId: string, interfaceId: string): boolean {
   const tomlPath = new URL("../telnyx.toml", import.meta.url);
   if (!existsSync(tomlPath)) return false;
   let toml = readFileSync(tomlPath, "utf8");
-  const line = `AGENT_GATEWAY_INSTANCE_ID = "${instanceId}"`;
+
+  const envLine = `AGENT_GATEWAY_INSTANCE_ID = "${instanceId}"`;
   if (/^AGENT_GATEWAY_INSTANCE_ID\s*=/m.test(toml)) {
-    toml = toml.replace(/^AGENT_GATEWAY_INSTANCE_ID\s*=.*$/m, line);
+    toml = toml.replace(/^AGENT_GATEWAY_INSTANCE_ID\s*=.*$/m, envLine);
   } else if (/\[env_vars\]/.test(toml)) {
-    toml = toml.replace(/\[env_vars\]/, `[env_vars]\n${line}`);
+    toml = toml.replace(/\[env_vars\]/, `[env_vars]\n${envLine}`);
   } else {
-    toml += `\n[env_vars]\n${line}\n`;
+    toml += `\n[env_vars]\n${envLine}\n`;
   }
+
+  const netLine = `id = "${interfaceId}"`;
+  if (/\[network\.GATEWAY_NET\]/.test(toml)) {
+    toml = toml.replace(/\[network\.GATEWAY_NET\]\nid = "[^"]*"/, `[network.GATEWAY_NET]\n${netLine}`);
+  } else {
+    toml += `\n[network.GATEWAY_NET]\n${netLine}\n`;
+  }
+
   const sqldbId = process.env.SQLDB_NAMESPACE_ID;
   if (sqldbId && /<sqldb-namespace-uuid>/.test(toml)) {
     toml = toml.replace("<sqldb-namespace-uuid>", sqldbId);
-    console.log(`stamped SQLDB_NAMESPACE_ID into telnyx.toml ([storage.sqldb.LEDGER_DB].id)`);
+    console.log("stamped SQLDB_NAMESPACE_ID into telnyx.toml ([storage.sqldb.LEDGER_DB].id)");
   }
+
   writeFileSync(tomlPath, toml);
   return true;
 }
 
-async function resolveInterface(): Promise<string> {
-  const fromEnv = process.env.WIREGUARD_INTERFACE_ID;
-  if (fromEnv) {
-    say(`using WIREGUARD_INTERFACE_ID from .env: ${fromEnv}`);
-    return fromEnv;
-  }
-  const res = await fetch(`${process.env.TELNYX_API_BASE || "https://api.telnyx.com/v2"}/wireguard_interfaces`, {
-    headers: { Authorization: `Bearer ${process.env.TELNYX_API_KEY}`, Accept: "application/json" },
+async function createNetwork(): Promise<Network> {
+  const name = `gate-ledger-demo-${Date.now().toString(36)}`;
+  const net = await telnyx<Network>("POST", "/networks", { name });
+  say(`created dedicated network "${name}" (${net.id})`);
+  return net;
+}
+
+async function createInterface(networkId: string): Promise<string> {
+  say(`creating WireGuard Interface in ${NETWORK_REGION} ($0/month — the SIP variant carries the MRC) ...`);
+  const iface = await telnyx<{ id: string; status: string }>("POST", "/wireguard_interfaces", {
+    network_id: networkId,
+    region_code: NETWORK_REGION,
   });
-  if (!res.ok) throw new Error(`GET /wireguard_interfaces -> ${res.status}: ${(await res.text()).slice(0, 200)}`);
-  const list = (await res.json()).data as Array<{ id: string; name: string; status: string; region_code?: string }>;
-  const ready = list.filter((i) => i.status === "provisioned");
-  if (ready.length === 0) throw new Error(NETWORK_STUB_NOTE);
-  const iface = ready[0];
-  say(`reusing provisioned WireGuard Interface: ${iface.name} (${iface.id}) in ${iface.region_code ?? "?"}`);
-  say(`  (set WIREGUARD_INTERFACE_ID in .env to pick a different one)`);
+  const deadline = Date.now() + 5 * 60 * 1000;
+  let status = iface.status;
+  while (status !== "provisioned" && status !== "failed") {
+    if (Date.now() > deadline) throw new Error(`interface ${iface.id} still ${status} after 5m`);
+    await sleep(5_000);
+    status = (await telnyx<{ id: string; status: string }>("GET", `/wireguard_interfaces/${iface.id}`)).status;
+    say(`  interface status: ${status}`);
+  }
+  if (status === "failed") throw new Error(`interface ${iface.id} failed to provision`);
   return iface.id;
 }
 
@@ -110,67 +129,104 @@ async function createGateway(ifaceId: string): Promise<Gateway> {
     say(`  status: ${current}`);
   }
   if (current === "failed") throw new Error(`gateway ${gw.id} failed to provision`);
-  const done = await telnyx<Gateway>("GET", `/agent_gateways/${gw.id}`);
-  return done;
+  return telnyx<Gateway>("GET", `/agent_gateways/${gw.id}`);
 }
 
-async function createKey(gatewayId: string, body: Record<string, unknown>): Promise<GatewayKey> {
-  const key = await telnyx<GatewayKey>("POST", `/agent_gateways/${gatewayId}/keys`, body);
-  if (key.key === undefined) throw new Error(`key ${body.name} came back without its value — aborting (it is shown on create only)`);
-  return key;
+/** Issue any of the demo keys that do not exist yet; reuse the ones that do. */
+async function ensureKeys(gatewayId: string, budget: number): Promise<{ support: GatewayKey; staging: GatewayKey }> {
+  const existing = (await telnyx<{ data?: Array<GatewayKey> }>("GET", `/agent_gateways/${gatewayId}/keys`)).data ?? [];
+  const find = (name: string) => existing.find((k) => k.name === name);
+  let support: GatewayKey | undefined = find("support");
+  if (!support) {
+    support = await telnyx<GatewayKey>("POST", `/agent_gateways/${gatewayId}/keys`, { name: "support", max_budget: budget, budget_resets_every: "30d" });
+    if (support.key === undefined) throw new Error("support key came back without its value — aborting (it is shown on create only)");
+    say(`issued support key id=${support.id.slice(0, 12)}…`);
+  } else {
+    say(`reusing existing support key id=${support.id.slice(0, 12)}… (its value already lives in the worker secrets)`);
+  }
+  let staging: GatewayKey | undefined = find("staging");
+  if (!staging) {
+    staging = await telnyx<GatewayKey>("POST", `/agent_gateways/${gatewayId}/keys`, { name: "staging", max_budget: budget, budget_resets_every: "30d" });
+  }
+  await telnyx("PATCH", `/agent_gateways/${gatewayId}/keys/${staging.id}`, { blocked: true });
+  say(`staging key id=${staging.id.slice(0, 12)}… blocked=true`);
+  return { support, staging };
+}
+
+/** Push one secret to the deployed worker; falls back to a manual command. */
+function pushSecret(name: string, value: string): void {
+  try {
+    execFileSync("telnyx-edge", ["secrets", "add", name, value], { stdio: "pipe", timeout: 60_000 });
+    say(`  pushed secret ${name} to the worker (telnyx-edge secrets add)`);
+  } catch (err) {
+    // The value exists only here (the API shows it on create), so surface it
+    // for the manual command — it never lands on disk or in the repo.
+    console.warn(`  ⚠ could not push ${name} automatically (${(err as Error).message.split("\n")[0]}).`);
+    console.warn(`    run it manually before deploying (value shown once, never written to disk):`);
+    console.warn(`      telnyx-edge secrets add ${name} ${value}`);
+    throw new Error(`failed to push secret ${name} — see the manual command above`);
+  }
 }
 
 async function main(): Promise<void> {
   loadDotEnv();
-  console.log("Gate Ledger — demo setup (live account, no mocks)");
-  const budget = Number(process.env.SUPPORT_BUDGET_USD ?? 0.02);
+  console.log("Gate Ledger — demo setup (live account, dedicated resources, no mocks)");
   const reused = loadDemoFile();
 
-  // 1. WireGuard Interface (reuse; never create — cost)
-  const ifaceId = process.env.WIREGUARD_INTERFACE_ID ?? ((reused?.wireguard_interface_id as string) || (await resolveInterface()));
+  // 1. Dedicated network + interface (never touches anything pre-existing)
+  let interfaceId = reused?.wireguard_interface_id as string | undefined;
+  let networkId = reused?.network_id as string | undefined;
+  if (!interfaceId) {
+    const net = await createNetwork();
+    networkId = net.id;
+    interfaceId = await createInterface(net.id);
+  } else {
+    say(`reusing demo interface ${interfaceId} from the previous run (.gate-ledger-demo.json)`);
+  }
+  say(`demo interface ready: ${interfaceId}`);
 
   // 2. Gateway instance
   let gw: Gateway;
-  const existingId = process.env.AGENT_GATEWAY_INSTANCE_ID ?? (reused?.id as string | undefined);
-  if (existingId) {
-    gw = await telnyx<Gateway>("GET", `/agent_gateways/${existingId}`);
+  const existingInstanceId = process.env.AGENT_GATEWAY_INSTANCE_ID ?? (reused?.id as string | undefined);
+  if (existingInstanceId) {
+    gw = await telnyx<Gateway>("GET", `/agent_gateways/${existingInstanceId}`);
     say(`reusing instance ${gw.id} (status=${gw.status}, created ${gw.created_at})`);
     if (gw.created_at < "2026-10-29") {
       say(`  ⚠ created before 2026-10-29: budgets enforce only on newer instances (AIPLAT-1630) — prefer a fresh one`);
     }
     if (gw.status !== "ready") throw new Error(`instance ${gw.id} is ${gw.status}, not ready`);
   } else {
-    gw = await createGateway(ifaceId);
+    gw = await createGateway(interfaceId as string);
   }
 
-  // 3. Keys
-  say(`issuing the support key (max_budget=$${budget}, budget_resets_every=30d) ...`);
-  const support = await createKey(gw.id, { name: "support", max_budget: budget, budget_resets_every: "30d" });
-  say(`  support   id=${support.id.slice(0, 12)}… value saved to .gate-ledger-demo.json (shown once by the API)`);
-  say(`issuing the staging key and blocking it via PATCH /keys/{key_id} {blocked:true} ...`);
-  const staging = await createKey(gw.id, { name: "staging", max_budget: budget, budget_resets_every: "30d" });
-  await telnyx("PATCH", `/agent_gateways/${gw.id}/keys/${staging.id}`, { blocked: true });
-  say(`  staging   id=${staging.id.slice(0, 12)}… blocked=true`);
+  // 3. Keys (new values are shown once by the API and pushed straight to the
+  // worker as secrets; values are never written to disk).
+  const budget = Number(process.env.SUPPORT_BUDGET_USD ?? 0.02);
+  const { support, staging } = await ensureKeys(gw.id, budget);
+  if (support.key !== undefined) pushSecret("SUPPORT_KEY_VALUE", support.key as string);
+  if (staging.key !== undefined) pushSecret("STAGING_KEY_VALUE", staging.key as string);
 
-  // 4. Persist + stamp + adopt
+  // 4. Persist ids/budgets only — key values never touch disk.
   const state = {
     id: gw.id,
     name: gw.name,
-    wireguard_interface_id: gw.wireguard_interface_id,
+    network_id: networkId ?? null,
+    wireguard_interface_id: interfaceId,
     gateway_url: gw.gateway_url,
     support_key_id: support.id,
-    support_key_value: support.key,
     staging_key_id: staging.id,
-    staging_key_value: staging.key,
-    support_budget_usd: budget,
+    support_budget_usd: Number(process.env.SUPPORT_BUDGET_USD ?? 0.02),
     warn_pct: Number(process.env.WARN_PCT ?? 80),
     block_ttl: Number(process.env.BLOCK_TTL ?? 60),
     created_at: new Date().toISOString(),
   };
   writeFileSync(new URL("../.gate-ledger-demo.json", import.meta.url), JSON.stringify(state, null, 2) + "\n");
-  say(`saved .gate-ledger-demo.json (gitignored — contains both key values)`);
+  say(`saved .gate-ledger-demo.json (ids and budgets only — key values live in worker secrets)`);
 
-  if (stampTelnyxToml(gw.id)) say(`stamped AGENT_GATEWAY_INSTANCE_ID into telnyx.toml — redeploy with: npm run deploy`);
+  if (stampTelnyxToml(gw.id, interfaceId as string)) {
+    say(`stamped AGENT_GATEWAY_INSTANCE_ID + [network.GATEWAY_NET].id into telnyx.toml`);
+    say(`next: telnyx-edge types && telnyx-edge ship`);
+  }
 
   const worker = process.env.WORKER_URL;
   if (worker) {
@@ -181,14 +237,14 @@ async function main(): Promise<void> {
     });
     const body = await res.text();
     say(`adopted via ${worker}/adopt -> ${res.status} ${body}`);
+    say(`done. then: npm run driver   # warn → 422 → one post-grace staging call`);
   } else {
-    say(`next: deploy, then adopt (the actor is born here, not on a route):`);
-    say(`  telnyx-edge ship`);
+    say(`next steps:`);
+    say(`  telnyx-edge types && telnyx-edge ship`);
+    say(`  # set WORKER_URL in .env to the printed URL, then re-run npm run setup (adopts) or:`);
     say(`  curl -X POST https://<your-worker-host>/adopt -H 'content-type: application/json' -d '{"instanceId":"${gw.id}"}'`);
-    say(`  (set WORKER_URL in .env and re-run npm run setup to adopt automatically)`);
+    say(`  npm run driver`);
   }
-
-  say(`done. then: npm run driver   # generate the traffic — warn → 422 → one post-grace staging call`);
 }
 
 main().catch((err: Error) => {

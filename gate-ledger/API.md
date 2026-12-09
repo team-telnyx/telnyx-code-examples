@@ -1,6 +1,6 @@
 # API Reference — `gate-ledger`
 
-The sample exposes exactly **two HTTP routes** — `POST /adopt` (births the actor) and `GET /desk` (the read-only desk book) — plus the RPC surface on the `GateLedger` actor (`onAdopt`, `ledger`). The actor is never addressed directly over HTTP — each route resolves it with `env.LEDGER.idFromName(instanceId)` and calls the stub.
+The sample exposes exactly **three HTTP routes** — `POST /adopt` (births the actor), `GET /desk` (the read-only desk book), and `POST /drive` (the demo traffic generator) — plus the RPC surface on the `GateLedger` actor (`onAdopt`, `ledger`). The actor is never addressed directly over HTTP — each route resolves it with `env.LEDGER.idFromName(instanceId)` and calls the stub.
 
 Base URL (local / deployed worker): `http://localhost:8787` or `https://<worker>.<account>.edge.telnyx.com`
 
@@ -105,6 +105,33 @@ curl -sS "http://localhost:8787/desk?instance=gw_01HZX8K4Q2N7V3M9"
 | `200` | Book rendered (JSON or HTML). | `DeskBook` / the desk UI page |
 | `400` | No `instance` param and no `AGENT_GATEWAY_INSTANCE_ID` env var. | `{ "error": "instanceId is required (pass ?instance= or set AGENT_GATEWAY_INSTANCE_ID)" }` |
 | `500` | `LEDGER` binding missing, or the RPC/`ledger()` call failed. | `{ "error": "LEDGER binding not configured" }` / `{ "error": "desk read failed" }` |
+
+### `POST /drive`
+
+The demo's traffic generator. Issues `calls` chat completions to the Agent Gateway instance — through the `GATEWAY_NET` network binding (the deployed worker is a peer of the demo interface), using the demo key named in the request — and returns per-call statuses and token usage. **This route is a demo helper, not part of the ledger**: the ledger actor never issues completions, and no key material is ever returned. `npm run driver` drives the whole flow through this route plus `GET /desk`.
+
+**Request body**
+
+```json
+{ "key": "support", "calls": 1 }
+```
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `key` | `"support" \| "staging"` | **yes** | Which demo key to drive (both live in worker secrets, pushed by `npm run setup`) |
+| `calls` | `integer` | no | 1–25 completions to issue (default `1`) |
+
+**Responses**
+
+| Status | Body | Meaning |
+|--------|------|---------|
+| `200` | `{ "key": "support", "calls": 1, "results": [{ "status": 200, "refused": false, "usage": { "prompt_tokens": 12, "completion_tokens": 1483 } }] }` | Per-call HTTP status, refusal flag (`422`/`budget_exceeded`), and token usage |
+| `400` | `{ "error": "key must be \"support\" or \"staging\"" }` / `calls must be an integer between 1 and 25` | Invalid request |
+| `400` | `{ "error": "AGENT_GATEWAY_INSTANCE_ID is not set ..." }` | `npm run setup` has not stamped `telnyx.toml` |
+| `400` | `{ "error": "SUPPORT_KEY_VALUE secret is not set ..." }` | Key values not pushed — re-run `npm run setup` |
+| `409` | `{ "error": "gateway instance has no gateway_url yet (not ready?)" }` | Instance still provisioning |
+| `503` | `{ "error": "GATEWAY_NET binding not configured ..." }` | Network binding missing from the deployment |
+| `500` | `{ "error": "drive failed" }` | Binding fetch or gateway call failed (details logged, never returned) |
 
 ---
 

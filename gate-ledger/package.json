@@ -2,7 +2,7 @@
   "name": "gate-ledger",
   "version": "1.0.0",
   "private": true,
-  "description": "The Gate Ledger \u2014 a durable audit book for one Telnyx Agent Gateway instance.",
+  "description": "The Gate Ledger — a durable audit book for one Telnyx Agent Gateway instance.",
   "main": "src/index.ts",
   "type": "module",
   "scripts": {
@@ -15,7 +15,7 @@
     "test": "npx tsx smoke_test.ts"
   },
   "dependencies": {
-    "@telnyx/edge-runtime": "^0.15.1"
+    "@telnyx/edge-runtime": "^0.16.2"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
