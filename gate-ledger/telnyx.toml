@@ -1,0 +1,21 @@
+name = "gate-ledger"
+main = "src/index.ts"
+compatibility_date = "2026-07-28"
+
+[[actors]]
+binding = "LEDGER"
+type = "GateLedger"
+
+[[secrets]]
+binding = "TELNYX_API_KEY"
+name = "TELNYX_API_KEY"
+
+[storage.sqldb.LEDGER_DB]
+id = "<sqldb-namespace-uuid>"
+
+[env_vars]
+SWEEP_EVERY = "3600"
+WARN_PCT = "80"
+BLOCK_TTL = "60"
+DORMANT_DAYS = "7"
+TELNYX_API_BASE = "https://api.telnyx.com/v2"
