@@ -15,15 +15,19 @@
 // substitutes; no secrets in code; parameterized SQL; deduped on row_id.
 
 import { Agent } from "@telnyx/edge-runtime";
-import type { ActorNamespace, Secrets, SqlDatabase } from "@telnyx/edge-runtime";
+import type { ActorNamespace, ActorStub, IdFromNameOptions, Secrets, SqlDatabase } from "@telnyx/edge-runtime";
 
 interface Env {
-  SECRETS: Secrets; LEDGER: ActorNamespace; LEDGER_DB: SqlDatabase;
+  SECRETS: Secrets; LEDGER: LedgerNamespace; LEDGER_DB: SqlDatabase;
   SWEEP_EVERY?: string; WARN_PCT?: string; BLOCK_TTL?: string;
   DORMANT_DAYS?: string; TELNYX_API_BASE?: string;
 }
 
-interface LedgerState {
+interface LedgerNamespace extends ActorNamespace {
+  idFromName(name: string, options?: IdFromNameOptions): LedgerStub;
+}
+
+interface LedgerState extends Record<string, unknown> {
   instanceId: string; adoptedAt: string | null;
   cursors: { spendLogs: string | null };
   flaggedKeys: Record<string, string>; blockedViolations: Record<string, string>;
@@ -197,7 +201,7 @@ export class GateLedger extends Agent<Env, LedgerState> {
 
   private async listInventory(): Promise<InventoryRow[]> {
     const res = await this.env.LEDGER_DB.prepare(`SELECT key_id, name, max_budget, budget_resets_at, blocked FROM key_inventory ORDER BY key_id`).all();
-    return (res.results ?? []) as InventoryRow[];
+    return (res.results ?? []) as unknown as InventoryRow[];
   }
 
   private async sumSpend(keyId: string, since: string): Promise<number> {
@@ -220,7 +224,7 @@ export class GateLedger extends Agent<Env, LedgerState> {
   private dormantDays(): number { return intEnv(this.env.DORMANT_DAYS, 7); }
 }
 
-type LedgerStub = { onAdopt(instanceId: string): Promise<{ instanceId: string; keys: number; adoptedAt: string }>; ledger(): Promise<DeskBook>; };
+type LedgerStub = ActorStub & Pick<GateLedger, "onAdopt" | "ledger">;
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
@@ -232,7 +236,7 @@ export default {
     const instanceId = body?.instanceId;
     if (typeof instanceId !== "string" || instanceId.trim() === "") return json({ error: "instanceId is required" }, 400);
     try {
-      const stub = env.LEDGER.get(env.LEDGER.idFromName(instanceId)) as unknown as LedgerStub;
+      const stub = env.LEDGER.idFromName(instanceId) as unknown as LedgerStub;
       return json(await stub.onAdopt(instanceId), 200);
     } catch (err) {
       console.error("adopt failed:", (err as Error).message);
