@@ -5,6 +5,8 @@
   "repository": "https://github.com/team-telnyx/telnyx-code-examples",
   "generated_at": "2026-12-08T23:35:09Z",
   "example_count": 597,
+  "generated_at": "2026-12-03T13:49:52Z",
+  "example_count": 603,
   "examples": [
     {
       "folder": "route-phone-calls-to-ai-agent-python",
@@ -2617,6 +2619,15 @@
       "url": "https://github.com/team-telnyx/telnyx-code-examples/tree/main/x402-usdc-account-funder-python"
     },
     {
+      "folder": "signaldesk",
+      "title": "SignalDesk — AI Incident Response over SMS",
+      "description": "A Next.js operations desk: incident reports arrive over Telnyx SMS, an AI Gateway model classifies them, operators triage in a dashboard, and subscribers get status updates by text.",
+      "product": "sms",
+      "language": "nodejs",
+      "framework": "nextjs",
+      "url": "https://github.com/team-telnyx/telnyx-code-examples/tree/main/signaldesk"
+    },
+    {
       "folder": "branded-caller-id-manager-python",
       "title": "Branded Caller ID Manager",
       "description": "Branded Caller ID Manager - register, manage, and verify branded calling profiles with STIR/SHAKEN attestation for higher answer rates.",
@@ -4921,6 +4932,33 @@
       "url": "https://github.com/team-telnyx/telnyx-code-examples/tree/main/setup-email-api-nodejs"
     },
     {
+      "folder": "email-batch-send-nodejs",
+      "title": "Send Batch Emails with the Telnyx Email API",
+      "description": "Send up to 1,000 emails in a single API call and track delivery events in a real-time dashboard",
+      "product": "email",
+      "language": "nodejs",
+      "framework": "express",
+      "url": "https://github.com/team-telnyx/telnyx-code-examples/tree/main/email-batch-send-nodejs"
+    },
+    {
+      "folder": "ecommerce-email-support-nodejs",
+      "title": "E-Commerce AI Email Support with Telnyx",
+      "description": "AI agent processes inbound customer emails — identifies issues, looks up orders, initiates replacements, and sends personalized replies in real time",
+      "product": "email",
+      "language": "nodejs",
+      "framework": "express",
+      "url": "https://github.com/team-telnyx/telnyx-code-examples/tree/main/ecommerce-email-support-nodejs"
+    },
+    {
+      "folder": "logistics-email-dashboard-nodejs",
+      "title": "Logistics Email Dashboard with Telnyx",
+      "description": "High-volume transactional email delivery and analytics for shipping notifications — track delivery rates, open rates, and carrier performance across millions of emails",
+      "product": "email",
+      "language": "nodejs",
+      "framework": "express",
+      "url": "https://github.com/team-telnyx/telnyx-code-examples/tree/main/logistics-email-dashboard-nodejs"
+    },
+    {
       "folder": "audio-transcribe-summarize-sms",
       "title": "Audio Transcribe → Summarize → SMS",
       "description": "Upload a voicemail audio file → transcribe via STT → summarize with LLM → text the summary via SMS. Agent SDK pipeline on Telnyx Edge Compute with zero-credential inference and messaging.",
@@ -5362,6 +5400,15 @@
       "url": "https://github.com/team-telnyx/telnyx-code-examples/tree/main/phone-identity-voice-agent-nodejs"
     },
     {
+      "folder": "dispatch-line",
+      "title": "The Dispatch Line — a shift log that writes itself mid-call",
+      "description": "A durable per-shift actor that rides Telnyx in-call transcription, files job rows from live speech, and reads the confirmation back over the same leg before the call ends.",
+      "product": "ai",
+      "language": "typescript",
+      "framework": "edge",
+      "url": "https://github.com/team-telnyx/telnyx-code-examples/tree/main/dispatch-line"
+    },
+    {
       "folder": "fluency-lab",
       "title": "Fluency Lab — The Pronunciation Desk",
       "description": "A durable per-clinic actor that owns a Telnyx TTS pronunciation dictionary, applies staff-texted corrections exactly once under 409 races, and re-verifies nightly.",
@@ -5371,6 +5418,15 @@
       "url": "https://github.com/team-telnyx/telnyx-code-examples/tree/main/fluency-lab"
     },
     {
+      "folder": "patient-access-hospital-demo",
+      "title": "Patient Access Hospital Demo",
+      "description": "",
+      "product": "ai",
+      "language": "typescript",
+      "framework": "edge",
+      "url": "https://github.com/team-telnyx/telnyx-code-examples/tree/main/patient-access-hospital-demo"
+    },
+    {
       "folder": "agent-fleet",
       "title": "The Agent Fleet — three agents, operated from one CLI",
       "description": "Three config-only Telnyx ACP agents — support on the web page, sales in the email inbox, scheduling on the phone — each just agent.json plus instructions.md, deployed and operated through the same five-verb CLI workflow.",
@@ -5378,6 +5434,15 @@
       "language": "acp",
       "framework": "agent-control-plane",
       "url": "https://github.com/team-telnyx/telnyx-code-examples/tree/main/agent-fleet"
+    },
+    {
+      "folder": "cpu-sandbox-code-execution-demo",
+      "title": "CPU Sandbox Code Execution Demo — Isolated Python Execution with Persistent State",
+      "description": "A Flask control surface that provisions a Telnyx Edge CPU sandbox, uploads and runs a Python script inside it, retrieves the result file, and pauses the sandbox to preserve state.",
+      "product": "ai",
+      "language": "python",
+      "framework": "flask",
+      "url": "https://github.com/team-telnyx/telnyx-code-examples/tree/main/cpu-sandbox-code-execution-demo"
     }
   ]
 }

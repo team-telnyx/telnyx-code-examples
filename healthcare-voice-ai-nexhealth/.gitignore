@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+func.toml
+
+node_modules/
+.venv/
+__pycache__/
+*.py[cod]
+dist/
+build/
+*.log

@@ -1,0 +1,1119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>ShipTrack Email Analytics · Telnyx Email API</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%2300c08b'/%3E%3Cpath d='M16 7.5 24 11.5v9L16 24.5 8 20.5v-9z' fill='none' stroke='%23fff' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M8.5 11.8 16 15.6l7.5-3.8M16 15.6v8.6' fill='none' stroke='%23fff' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+  /* ───────────────────────── Tokens ───────────────────────── */
+  :root {
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    --accent: #00c08b;
+    --accent-hover: #00a878;
+    --accent-ink: #ffffff;
+    --accent-soft: rgba(0, 192, 139, 0.10);
+    --accent-ring: rgba(0, 192, 139, 0.35);
+    --bg: #f7f8f9;
+    --surface: #ffffff;
+    --surface-2: #f2f4f5;
+    --border: #e4e7ea;
+    --border-strong: #d3d8dc;
+    --text: #0f1419;
+    --text-2: #4b5560;
+    --text-3: #87909a;
+    --shadow: 0 1px 2px rgba(15, 20, 25, 0.04), 0 1px 1px rgba(15, 20, 25, 0.03);
+    --shadow-lg: 0 10px 30px -10px rgba(15, 20, 25, 0.18);
+    --green: #0a8f68;   --green-bg: rgba(0, 192, 139, 0.12);
+    --blue: #2563eb;    --blue-bg: rgba(37, 99, 235, 0.10);
+    --purple: #7c3aed;  --purple-bg: rgba(124, 58, 237, 0.10);
+    --red: #dc2626;     --red-bg: rgba(220, 38, 38, 0.10);
+    --amber: #b45309;   --amber-bg: rgba(245, 158, 11, 0.14);
+    --gray: #5b6570;    --gray-bg: rgba(91, 101, 112, 0.10);
+    --cyan: #0891b2;    --cyan-bg: rgba(8, 145, 178, 0.10);
+    --radius: 12px;
+    --radius-sm: 8px;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+    /* Derived: accent used as text on accent-soft (readable in light mode) */
+    --accent-text: var(--accent-hover);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --accent-hover: #1fd6a2; --accent-ink: #04140f;
+      --accent-soft: rgba(0, 192, 139, 0.14); --accent-ring: rgba(0, 192, 139, 0.45);
+      --bg: #0a0b0d; --surface: #111316; --surface-2: #171a1e;
+      --border: #22262b; --border-strong: #2e343a;
+      --text: #eef1f3; --text-2: #a4adb6; --text-3: #6c757e;
+      --shadow: 0 1px 0 rgba(255, 255, 255, 0.02) inset;
+      --shadow-lg: 0 16px 40px -12px rgba(0, 0, 0, 0.6);
+      --green: #34d8a5; --green-bg: rgba(0, 192, 139, 0.16);
+      --blue: #6ea2ff; --blue-bg: rgba(59, 130, 246, 0.16);
+      --purple: #b08cff; --purple-bg: rgba(139, 92, 246, 0.18);
+      --red: #ff6b6b; --red-bg: rgba(239, 68, 68, 0.16);
+      --amber: #fbbf24; --amber-bg: rgba(245, 158, 11, 0.16);
+      --gray: #9aa4ae; --gray-bg: rgba(154, 164, 174, 0.12);
+      --cyan: #22d3ee; --cyan-bg: rgba(34, 211, 238, 0.14);
+    }
+  }
+
+  /* ───────────────────────── Base ───────────────────────── */
+  *, *::before, *::after { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    font-family: var(--font);
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--text);
+    background: var(--bg);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  .tnum, td.num, .kpi-value, .stat-v { font-variant-numeric: tabular-nums; }
+  .mono { font-family: var(--mono); font-size: 12px; }
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button { font: inherit; color: inherit; }
+
+  .shell { max-width: 1280px; margin: 0 auto; padding: 0 24px 40px; }
+
+  /* ───────────────────────── Header ───────────────────────── */
+  .topbar {
+    position: sticky; top: 0; z-index: 20;
+    background: color-mix(in srgb, var(--bg) 84%, transparent);
+    backdrop-filter: saturate(180%) blur(12px);
+    -webkit-backdrop-filter: saturate(180%) blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar-inner {
+    max-width: 1280px; margin: 0 auto; padding: 12px 24px;
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .logo {
+    width: 32px; height: 32px; flex: none; border-radius: 50%;
+    background: var(--accent); color: #fff;
+    display: grid; place-items: center;
+    box-shadow: 0 4px 12px -4px var(--accent-ring);
+  }
+  .logo svg { width: 18px; height: 18px; }
+  .brand h1 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
+  .brand .sub { color: var(--text-3); font-size: 12.5px; line-height: 1.3; }
+  .brand .sub span { color: var(--border-strong); margin: 0 3px; }
+  .header-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+
+  .demo-pill, .live-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 28px; padding: 0 12px; border-radius: 999px;
+    font-size: 12px; font-weight: 600; white-space: nowrap;
+    border: 1px solid transparent; cursor: pointer; background: none;
+    transition: background .15s, border-color .15s, color .15s, opacity .15s;
+  }
+  .demo-pill i, .live-pill i { width: 6px; height: 6px; border-radius: 50%; flex: none; }
+  .demo-pill { color: var(--green); }
+  .demo-pill i { background: var(--green); box-shadow: 0 0 0 3px var(--green-bg); }
+  .demo-pill:hover { background: var(--green-bg); border-color: var(--green); }
+  .demo-pill.active { background: var(--green-bg); border-color: var(--green); }
+  .demo-pill:not(.active) { opacity: .5; }
+  .demo-pill:not(.active):hover { opacity: .75; }
+  .live-pill { color: var(--purple); }
+  .live-pill i { background: var(--purple); box-shadow: 0 0 0 3px var(--purple-bg); }
+  .live-pill:hover:not(:disabled) { background: var(--purple-bg); border-color: var(--purple); }
+  .live-pill.active { background: var(--purple-bg); border-color: var(--purple); }
+  .live-pill:not(.active):not(:disabled) { opacity: .5; }
+  .live-pill:not(.active):not(:disabled):hover { opacity: .75; }
+  .live-pill:disabled { opacity: .35; cursor: not-allowed; }
+  .live-pill:focus-visible, .demo-pill:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-ring); }
+
+  /* ───────────────────────── Layout ───────────────────────── */
+  main { display: grid; gap: 16px; padding-top: 20px; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    min-width: 0;
+  }
+  .card-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 14px 18px; border-bottom: 1px solid var(--border);
+  }
+  .card-title { margin: 0; font-size: 13.5px; font-weight: 600; letter-spacing: -0.005em; }
+  .card-meta { color: var(--text-3); font-size: 12px; white-space: nowrap; }
+  .section-title { margin: 8px 0 -4px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+
+  /* ───────────────────────── Control bar ───────────────────────── */
+  .controls {
+    display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 18px;
+    padding: 16px 18px;
+  }
+  .field { display: grid; gap: 6px; }
+  .field label, .field .lbl { font-size: 12px; font-weight: 500; color: var(--text-2); }
+  .input, .select {
+    height: 36px; padding: 0 12px;
+    font: inherit; font-size: 13.5px; color: var(--text);
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm);
+    outline: none; transition: border-color .15s, box-shadow .15s, background .15s;
+  }
+  .input { width: 110px; font-variant-numeric: tabular-nums; }
+  .input.sm { width: 84px; }
+  .select {
+    width: 160px; padding-right: 32px; cursor: pointer;
+    -webkit-appearance: none; appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2387909a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 11px center;
+  }
+  .input:hover, .select:hover { border-color: var(--border-strong); }
+  .input:focus, .select:focus { background-color: var(--surface); border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+  .input[aria-invalid="true"] { border-color: var(--red); box-shadow: 0 0 0 3px var(--red-bg); }
+  .input:disabled, .select:disabled { opacity: .6; cursor: not-allowed; }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    height: 36px; padding: 0 16px; min-width: 128px;
+    font-weight: 600; font-size: 13.5px; white-space: nowrap;
+    border-radius: var(--radius-sm); border: 1px solid transparent; cursor: pointer;
+    transition: background .15s, transform .08s, opacity .15s, box-shadow .15s;
+  }
+  .btn-primary { color: var(--accent-ink); background: var(--accent); box-shadow: 0 1px 0 rgba(255,255,255,.18) inset, 0 1px 2px rgba(0,0,0,.08); }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+  .btn-primary:active:not(:disabled) { transform: translateY(1px); }
+  .btn:disabled { cursor: not-allowed; opacity: .75; }
+  .btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-ring); }
+  .btn svg { width: 14px; height: 14px; }
+  .btn .spinner {
+    display: none; width: 14px; height: 14px; border-radius: 50%;
+    border: 2px solid currentColor; border-right-color: transparent;
+    animation: spin .7s linear infinite;
+  }
+  .btn[aria-busy="true"] .spinner { display: inline-block; }
+  .btn[aria-busy="true"] .icon { display: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .live-controls {
+    display: none; padding: 16px 18px; gap: 14px 18px; align-items: flex-end; flex-wrap: wrap;
+  }
+  .live-controls .live-info { font-size: 12.5px; color: var(--text-2); line-height: 1.6; flex: 1 1 240px; }
+  .live-controls .live-info strong { color: var(--text); font-weight: 600; }
+  .live-controls .live-info code { font-family: var(--mono); font-size: 12px; background: var(--surface); padding: 1px 5px; border-radius: 4px; }
+  .live-result { font-size: 13px; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--border); }
+  .live-result .ok { color: var(--green); font-weight: 600; }
+  .live-result .fail { color: var(--red); font-weight: 600; }
+
+  .controls-sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 2px; }
+  .continuous { display: flex; align-items: flex-end; gap: 12px; }
+  .switch-wrap { display: flex; align-items: center; gap: 10px; height: 36px; }
+  .switch {
+    position: relative; width: 40px; height: 22px; flex: none; padding: 0;
+    border-radius: 999px; border: 1px solid var(--border-strong);
+    background: var(--surface-2); cursor: pointer;
+    transition: background .2s, border-color .2s;
+  }
+  .switch::after {
+    content: ""; position: absolute; top: 2px; left: 2px;
+    width: 16px; height: 16px; border-radius: 50%;
+    background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25);
+    transition: transform .25s var(--ease);
+  }
+  .switch[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
+  .switch[aria-checked="true"]::after { transform: translateX(18px); }
+  .switch:disabled { opacity: .6; cursor: progress; }
+  .switch:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-ring); }
+  .switch-label { font-size: 13px; font-weight: 500; }
+  .switch-state { font-size: 12px; color: var(--text-3); }
+  .switch-state.on { color: var(--green); }
+
+  /* ───────────────────────── KPI cards ───────────────────────── */
+  .kpis { display: grid; gap: 12px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .kpi { padding: 14px 16px; display: grid; gap: 4px; }
+  .kpi-label { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 500; color: var(--text-2); }
+  .kpi-label .sw { width: 8px; height: 8px; border-radius: 2px; background: var(--c); }
+  .kpi-value { font-size: 28px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.15; color: var(--c); }
+  .kpi[data-c="default"] { --c: var(--text); }
+  .kpi[data-c="default"] .sw { background: var(--text-3); }
+  .kpi[data-c="blue"]   { --c: var(--blue); }
+  .kpi[data-c="green"]  { --c: var(--green); }
+  .kpi[data-c="purple"] { --c: var(--purple); }
+  .kpi[data-c="accent"] { --c: var(--accent); }
+  .kpi[data-c="amber"]  { --c: var(--amber); }
+  .kpi[data-c="red"]    { --c: var(--red); }
+  .kpi-sub { font-size: 12px; color: var(--text-3); }
+
+  /* ───────────────────────── Charts ───────────────────────── */
+  .charts { display: grid; gap: 16px; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+  .chart-body { padding: 16px 18px 14px; }
+
+  .vbars { display: flex; align-items: flex-end; gap: 4px; height: 180px; }
+  .vcol { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; }
+  .vcol .cnt {
+    font-size: 10px; color: var(--text-3); text-align: center; line-height: 1; margin-bottom: 4px;
+    font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden;
+  }
+  .vcol .bar {
+    min-height: 2px; background: var(--accent); border-radius: 3px 3px 0 0;
+    transition: height .6s var(--ease), background .15s;
+  }
+  .vcol:hover .bar { background: var(--accent-hover); }
+  .vcol:hover .cnt { color: var(--text); }
+  .vlabels { display: flex; gap: 4px; margin-top: 6px; border-top: 1px solid var(--border); padding-top: 6px; }
+  .vlabels span {
+    flex: 1; min-width: 0; display: flex; justify-content: center;
+    font-size: 10px; color: var(--text-3); font-family: var(--mono); white-space: nowrap;
+  }
+  /* With up to 24 narrow columns, label every other hour so "HH:MM" never clips */
+  .vlabels.dense span:nth-child(even) { visibility: hidden; }
+
+  .hbars { display: grid; gap: 12px; padding-top: 4px; }
+  .hrow { display: grid; grid-template-columns: 120px minmax(0, 1fr) 50px; align-items: center; gap: 10px; }
+  .hrow .lab { font-size: 12.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hrow .track { height: 20px; background: var(--surface-2); border-radius: 5px; overflow: hidden; }
+  .hrow .fill { height: 100%; width: 0; border-radius: 5px; background: var(--c, var(--accent)); transition: width .7s var(--ease); }
+  .hrow .val { font-size: 12.5px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+
+  .empty { padding: 40px 18px; text-align: center; color: var(--text-3); font-size: 13px; }
+  .chart-body .empty { padding: 60px 0; }
+
+  /* Notification type colours (shared by pills, bars) */
+  [data-nt="confirmation"]     { --c: var(--green);  --cb: var(--green-bg); }
+  [data-nt="tracking_update"]  { --c: var(--blue);   --cb: var(--blue-bg); }
+  [data-nt="out_for_delivery"] { --c: var(--cyan);   --cb: var(--cyan-bg); }
+  [data-nt="delivered"]        { --c: var(--accent); --cb: var(--accent-soft); }
+  [data-nt="delay_alert"]      { --c: var(--amber);  --cb: var(--amber-bg); }
+  [data-nt="exception"]        { --c: var(--red);    --cb: var(--red-bg); }
+  /* Event type colours */
+  [data-et="sent"]      { --c: var(--blue);   --cb: var(--blue-bg); }
+  [data-et="delivered"] { --c: var(--green);  --cb: var(--green-bg); }
+  [data-et="opened"]    { --c: var(--purple); --cb: var(--purple-bg); }
+  [data-et="clicked"]   { --c: var(--accent); --cb: var(--accent-soft); }
+  [data-et="bounced"]   { --c: var(--amber);  --cb: var(--amber-bg); }
+  [data-et="failed"]    { --c: var(--red);    --cb: var(--red-bg); }
+
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 22px; padding: 0 9px 0 8px; border-radius: 999px;
+    font-size: 12px; font-weight: 500; white-space: nowrap;
+    color: var(--c, var(--gray)); background: var(--cb, var(--gray-bg));
+  }
+  .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+  /* Accent as text needs a darker shade in light mode for contrast */
+  .pill[data-nt="delivered"], .pill[data-et="clicked"] { color: var(--accent-text); }
+
+  /* ───────────────────────── Table ───────────────────────── */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; min-width: 640px; }
+  th {
+    text-align: left; font-size: 11.5px; font-weight: 500; color: var(--text-3);
+    text-transform: uppercase; letter-spacing: .04em;
+    padding: 10px 18px; border-bottom: 1px solid var(--border); white-space: nowrap;
+  }
+  td { padding: 11px 18px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody tr:hover { background: var(--surface-2); }
+  th.num, td.num { text-align: right; }
+  td.num { font-size: 13.5px; }
+  td.rate { font-weight: 600; }
+  td.rate .mini { display: inline-block; width: 44px; height: 4px; border-radius: 2px; background: var(--surface-2); vertical-align: middle; margin-right: 8px; overflow: hidden; }
+  td.rate .mini i { display: block; height: 100%; background: var(--c, var(--accent)); border-radius: inherit; transition: width .6s var(--ease); }
+
+  /* ───────────────────────── Carriers ───────────────────────── */
+  .carriers { display: grid; gap: 12px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .carrier { padding: 16px; display: grid; gap: 10px; }
+  .carrier-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .carrier-name { font-size: 14px; font-weight: 700; letter-spacing: -0.01em; }
+  .carrier-badge {
+    width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center;
+    font-size: 10.5px; font-weight: 700; letter-spacing: .02em;
+    color: var(--text-2); background: var(--surface-2); border: 1px solid var(--border);
+  }
+  .stats { display: grid; gap: 6px; }
+  .stat { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; }
+  .stat-k { color: var(--text-3); }
+  .stat-v { font-weight: 600; }
+  .stat-v.green { color: var(--green); }
+  .meter { height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; margin-top: 2px; }
+  .meter i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: inherit; transition: width .7s var(--ease); }
+
+  /* ───────────────────────── Feed ───────────────────────── */
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; padding: 12px 18px; border-bottom: 1px solid var(--border); }
+  .filter {
+    height: 28px; padding: 0 12px; border-radius: 999px; cursor: pointer;
+    font-size: 12.5px; font-weight: 500; color: var(--text-2);
+    background: var(--surface); border: 1px solid var(--border);
+    transition: background .15s, color .15s, border-color .15s;
+  }
+  .filter:hover { color: var(--text); border-color: var(--border-strong); background: var(--surface-2); }
+  .filter[aria-pressed="true"] { color: var(--accent-text); background: var(--accent-soft); border-color: var(--accent-ring); }
+  .feed { list-style: none; margin: 0; padding: 0; max-height: 400px; overflow-y: auto; }
+  .feed-item {
+    display: grid; grid-template-columns: 76px minmax(0, 1fr) 120px; align-items: center; gap: 12px;
+    padding: 9px 18px; border-bottom: 1px solid var(--border);
+  }
+  .feed-item:last-child { border-bottom: 0; }
+  .feed-item:hover { background: var(--surface-2); }
+  .feed-item.new { animation: fadeIn .3s var(--ease); }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  .feed-time { font-family: var(--mono); font-size: 12px; color: var(--text-3); }
+  .feed-body { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
+  .feed-recipient { color: var(--text-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .feed-id { font-family: var(--mono); font-size: 12px; color: var(--text-2); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* ───────────────────────── Footer & toasts ───────────────────────── */
+  .footer { text-align: center; color: var(--text-3); font-size: 12.5px; padding: 12px 0 0; }
+  .footer a { color: var(--accent-text); text-decoration: none; font-weight: 500; }
+  .footer a:hover { text-decoration: underline; }
+
+  .toasts {
+    position: fixed; right: 16px; bottom: 16px; z-index: 50;
+    display: grid; gap: 8px; width: min(340px, calc(100vw - 32px));
+  }
+  .toast {
+    padding: 11px 14px; border-radius: 10px; font-size: 13px;
+    background: var(--surface); color: var(--text);
+    border: 1px solid var(--border); border-left: 3px solid var(--tc, var(--blue));
+    box-shadow: var(--shadow-lg);
+    animation: toastIn .3s var(--ease);
+    transition: opacity .3s, transform .3s;
+  }
+  .toast.success { --tc: var(--green); }
+  .toast.error   { --tc: var(--red); }
+  .toast.info    { --tc: var(--blue); }
+  .toast.out { opacity: 0; transform: translateY(6px); }
+  @keyframes toastIn { from { opacity: 0; transform: translateY(8px); } }
+
+  /* ───────────────────────── Responsive ───────────────────────── */
+  @media (max-width: 1000px) {
+    .carriers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .charts { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 760px) {
+    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .controls-sep { display: none; }
+    /* Thin out hour labels and counts so 24 bars stay legible */
+    .vcol .cnt { visibility: hidden; }
+  }
+  @media (max-width: 560px) {
+    .shell, .topbar-inner { padding-left: 14px; padding-right: 14px; }
+    .header-right { margin-left: 0; }
+    .brand .sub { display: none; }
+    .carriers { grid-template-columns: 1fr; }
+    .kpi-value { font-size: 24px; }
+    .controls { gap: 12px; }
+    .field-count, .field-scenario { flex: 1 1 120px; }
+    .input, .select { width: 100%; }
+    .input.sm { width: 76px; }
+    .btn-simulate { flex: 1 1 100%; }
+    .hrow { grid-template-columns: 96px minmax(0, 1fr) 46px; }
+    .feed-item { grid-template-columns: 64px minmax(0, 1fr); padding: 9px 14px; }
+    .feed-id { display: none; }
+    .feed-recipient { display: none; }
+    .vlabels span, .vlabels.dense span { visibility: hidden; }
+    .vlabels span:nth-child(6n+1), .vlabels.dense span:nth-child(6n+1) { visibility: visible; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: .001ms !important; animation-iteration-count: 1 !important;
+      transition-duration: .001ms !important; scroll-behavior: auto !important;
+    }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 8 12 3 3 8v8l9 5 9-5V8z"/><path d="m3 8 9 5 9-5M12 13v8M7.5 5.5l9 5"/>
+        </svg>
+      </div>
+      <div>
+        <h1>ShipTrack Email Analytics</h1>
+        <div class="sub">Telnyx<span>/</span>Email API</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <button class="demo-pill active" id="demoBtn"><i></i>Demo Mode</button>
+      <button class="live-pill" id="liveBtn" disabled><i></i>Live Mode</button>
+    </div>
+  </div>
+</header>
+
+<div class="shell">
+  <main>
+
+    <!-- 2 · Control bar -->
+    <section class="card" aria-label="Simulation controls">
+      <form class="controls" id="simForm" novalidate>
+        <div class="field field-count">
+          <label for="count">Shipments</label>
+          <input class="input" id="count" type="number" inputmode="numeric" min="1" max="500" step="1" value="50" required>
+        </div>
+        <div class="field field-scenario">
+          <label for="scenario">Scenario</label>
+          <select class="select" id="scenario">
+            <option value="normal" selected>Normal</option>
+            <option value="high_volume">High Volume</option>
+            <option value="delay_spike">Delay Spike</option>
+          </select>
+        </div>
+        <button class="btn btn-primary btn-simulate" id="simBtn" type="submit" aria-busy="false">
+          <span class="spinner" aria-hidden="true"></span>
+          <svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg>
+          <span id="simLabel">Simulate</span>
+        </button>
+
+        <span class="controls-sep" aria-hidden="true"></span>
+
+        <div class="continuous">
+          <div class="field">
+            <span class="lbl" id="contLbl">Continuous</span>
+            <div class="switch-wrap">
+              <button type="button" class="switch" id="contSwitch" role="switch" aria-checked="false" aria-labelledby="contLbl"></button>
+              <span class="switch-state" id="contState">Off</span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="rate">Per minute</label>
+            <input class="input sm" id="rate" type="number" inputmode="numeric" min="1" max="600" step="1" value="10">
+          </div>
+        </div>
+      </form>
+      <div class="live-controls" id="liveControls">
+        <div class="live-info" id="liveInfo">Checking inbox...</div>
+        <div class="field">
+          <label for="liveCount">Shipments</label>
+          <input class="input sm" id="liveCount" type="number" inputmode="numeric" min="1" max="100" step="1" value="5">
+        </div>
+        <button class="btn btn-primary" id="liveSendBtn" type="button" aria-busy="false" style="min-width:150px">
+          <span class="spinner" aria-hidden="true"></span>
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg>
+          <span id="liveSendLabel">Send Real Emails</span>
+        </button>
+        <div class="live-result" id="liveResult" style="display:none"></div>
+      </div>
+    </section>
+
+    <!-- 3 · KPIs -->
+    <section class="kpis" aria-label="Key metrics">
+      <article class="card kpi" data-c="default"><div class="kpi-label"><span class="sw"></span>Total Sent</div><div class="kpi-value" id="kTotal">0</div><div class="kpi-sub">emails</div></article>
+      <article class="card kpi" data-c="blue"><div class="kpi-label"><span class="sw"></span>Active Shipments</div><div class="kpi-value" id="kActive">0</div><div class="kpi-sub">in transit</div></article>
+      <article class="card kpi" data-c="green"><div class="kpi-label"><span class="sw"></span>Delivery Rate</div><div class="kpi-value" id="kDelivery">0.0%</div><div class="kpi-sub">of sent</div></article>
+      <article class="card kpi" data-c="purple"><div class="kpi-label"><span class="sw"></span>Open Rate</div><div class="kpi-value" id="kOpen">0.0%</div><div class="kpi-sub">of delivered</div></article>
+      <article class="card kpi" data-c="accent"><div class="kpi-label"><span class="sw"></span>Click Rate</div><div class="kpi-value" id="kClick">0.0%</div><div class="kpi-sub">of delivered</div></article>
+      <article class="card kpi" data-c="amber"><div class="kpi-label"><span class="sw"></span>Bounce Rate</div><div class="kpi-value" id="kBounce">0.0%</div><div class="kpi-sub">of sent</div></article>
+      <article class="card kpi" data-c="blue"><div class="kpi-label"><span class="sw"></span>Avg Delivery</div><div class="kpi-value" id="kAvg">0.0s</div><div class="kpi-sub">sent to inbox</div></article>
+      <article class="card kpi" data-c="red"><div class="kpi-label"><span class="sw"></span>Failed</div><div class="kpi-value" id="kFailed">0</div><div class="kpi-sub">exceptions</div></article>
+    </section>
+
+    <!-- 4 · Charts -->
+    <section class="charts">
+      <article class="card" aria-labelledby="volTitle">
+        <div class="card-head"><h2 class="card-title" id="volTitle">Email Volume (24h)</h2><span class="card-meta" id="volMeta">0 hours</span></div>
+        <div class="chart-body">
+          <div id="volChart" role="img" aria-label="Emails sent per hour"><div class="empty">No volume yet — run a simulation.</div></div>
+        </div>
+      </article>
+      <article class="card" aria-labelledby="rateTitle">
+        <div class="card-head"><h2 class="card-title" id="rateTitle">Delivery Rate by Type</h2><span class="card-meta">Notification type</span></div>
+        <div class="chart-body">
+          <div class="hbars" id="rateChart" role="list" aria-label="Delivery rate per notification type"><div class="empty">No data yet.</div></div>
+        </div>
+      </article>
+    </section>
+
+    <!-- 5 · Notification type table -->
+    <section class="card" aria-labelledby="typeTitle">
+      <div class="card-head"><h2 class="card-title" id="typeTitle">Notification Type Breakdown</h2><span class="card-meta" id="typeMeta"></span></div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Type</th>
+              <th scope="col" class="num">Sent</th>
+              <th scope="col" class="num">Delivered</th>
+              <th scope="col" class="num">Opened</th>
+              <th scope="col" class="num">Clicked</th>
+              <th scope="col" class="num">Delivery %</th>
+              <th scope="col" class="num">Open %</th>
+            </tr>
+          </thead>
+          <tbody id="typeBody"><tr><td colspan="7" class="empty">No notifications sent yet.</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 6 · Carriers -->
+    <h2 class="section-title" id="carrierTitle">Carrier Performance</h2>
+    <section class="carriers" id="carriers" aria-labelledby="carrierTitle"></section>
+
+    <!-- 7 · Live feed -->
+    <section class="card" aria-labelledby="feedTitle">
+      <div class="card-head"><h2 class="card-title" id="feedTitle">Live Event Feed</h2><span class="card-meta" id="feedMeta">0 events</span></div>
+      <div class="filters" role="group" aria-label="Filter events by type" id="filters">
+        <button type="button" class="filter" data-f="all" aria-pressed="true">All</button>
+        <button type="button" class="filter" data-f="sent" aria-pressed="false">Sent</button>
+        <button type="button" class="filter" data-f="delivered" aria-pressed="false">Delivered</button>
+        <button type="button" class="filter" data-f="opened" aria-pressed="false">Opened</button>
+        <button type="button" class="filter" data-f="clicked" aria-pressed="false">Clicked</button>
+        <button type="button" class="filter" data-f="bounced" aria-pressed="false">Bounced</button>
+      </div>
+      <ul class="feed" id="feed" aria-live="polite" aria-relevant="additions"></ul>
+    </section>
+
+    <!-- 8 · Footer -->
+    <footer class="footer">
+      Real-time delivery powered by <a href="https://telnyx.com/products/email-api" target="_blank" rel="noopener">Telnyx Email API</a> · Server-Sent Events
+    </footer>
+  </main>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script>
+(() => {
+  "use strict";
+
+  /* ═══════════════════════════ Constants ═══════════════════════════ */
+  const POLL_MS = 5000;
+  const REFRESH_DEBOUNCE_MS = 2000;
+  const MAX_EVENTS = 200;
+  const CARRIERS = ["FedEx", "UPS", "DHL", "USPS"];
+  const NT_LABEL = {
+    confirmation: "Confirmation", tracking_update: "Tracking Update", out_for_delivery: "Out for Delivery",
+    delivered: "Delivered", delay_alert: "Delay Alert", exception: "Exception",
+  };
+  const NT_ORDER = Object.keys(NT_LABEL);
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const nf = new Intl.NumberFormat("en-US");
+
+  const $ = (id) => document.getElementById(id);
+
+  /* ═══════════════════════════ State ═══════════════════════════ */
+  let feedEvents = [];            // newest first, max 200
+  let feedFilter = "all";
+  const renderedKeys = new Set(); // to animate only newly-arrived items
+  let firstFeedRender = true;
+  let continuousOn = false;
+
+  /* ═══════════════════════════ HTTP ═══════════════════════════ */
+  async function api(method, url, body) {
+    const res = await fetch(url, {
+      method,
+      headers: { Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+      cache: "no-store",
+    });
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch { data = { error: text }; }
+    if (!res.ok) throw new Error((data && (data.error || data.message)) || `HTTP ${res.status}`);
+    return data;
+  }
+
+  /* ═══════════════════════════ Helpers ═══════════════════════════ */
+  const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  const pct = (a, b) => (b > 0 ? (a / b) * 100 : 0);
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  function esc(s) {
+    return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+  function ntLabel(t) { return NT_LABEL[t] || String(t || "unknown").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()); }
+  function etLabel(t) { const s = String(t || "unknown"); return s.charAt(0).toUpperCase() + s.slice(1); }
+  function hhmm(iso) {
+    const s = String(iso || "");
+    return /T\d{2}:\d{2}/.test(s) ? s.slice(11, 16) : "--:--";
+  }
+  function hhmmss(iso) {
+    const d = new Date(iso);
+    if (isNaN(d)) return "--:--:--";
+    const p = (n) => String(n).padStart(2, "0");
+    return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  }
+  function shortId(id) {
+    const s = String(id || "");
+    return s.length > 13 ? s.slice(0, 8) + "…" + s.slice(-4) : s || "—";
+  }
+
+  /* ═══════════════════════════ Animated numbers ═══════════════════════════ */
+  const tweens = new WeakMap();
+  function animateNumber(el, targetValue, { suffix = "", decimals = 0, duration = 600 } = {}) {
+    const target = num(targetValue);
+    const fmt = (v) => (decimals ? v.toFixed(decimals) : nf.format(Math.round(v))) + suffix;
+    const from = el.dataset.value !== undefined ? Number(el.dataset.value) : 0;
+    const active = tweens.get(el);
+    if (active) cancelAnimationFrame(active);
+    el.dataset.value = String(target);
+    if (from === target || reduceMotion || document.hidden) { el.textContent = fmt(target); tweens.delete(el); return; }
+    const start = performance.now();
+    const step = (now) => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);   // cubic ease-out
+      el.textContent = fmt(from + (target - from) * eased);
+      if (t < 1) tweens.set(el, requestAnimationFrame(step));
+      else tweens.delete(el);
+    };
+    tweens.set(el, requestAnimationFrame(step));
+  }
+
+  /* ═══════════════════════════ Render: dashboard ═══════════════════════════ */
+  function renderDashboard(d) {
+    if (!d) return;
+    renderSummary(d.summary || {});
+    renderVolume(Array.isArray(d.volume_by_hour) ? d.volume_by_hour : []);
+    const types = sortTypes(Array.isArray(d.by_notification_type) ? d.by_notification_type : []);
+    renderRateChart(types);
+    renderTypeTable(types);
+    renderCarriers(Array.isArray(d.by_carrier) ? d.by_carrier : []);
+  }
+
+  function renderSummary(s) {
+    animateNumber($("kTotal"), s.total_sent);
+    animateNumber($("kActive"), s.active_shipments);
+    animateNumber($("kDelivery"), s.delivery_rate, { suffix: "%", decimals: 1 });
+    animateNumber($("kOpen"), s.open_rate, { suffix: "%", decimals: 1 });
+    animateNumber($("kClick"), s.click_rate, { suffix: "%", decimals: 1 });
+    animateNumber($("kBounce"), s.bounce_rate, { suffix: "%", decimals: 1 });
+    animateNumber($("kAvg"), s.avg_delivery_secs, { suffix: "s", decimals: 1 });
+    animateNumber($("kFailed"), s.failed);
+  }
+
+  function renderVolume(rows) {
+    const host = $("volChart");
+    $("volMeta").textContent = `${rows.length} hour${rows.length === 1 ? "" : "s"}`;
+    if (!rows.length) {
+      host.innerHTML = `<div class="empty">No volume yet — run a simulation.</div>`;
+      return;
+    }
+    const max = Math.max(1, ...rows.map((r) => num(r.cnt)));
+
+    // Reuse existing columns when the hour set is unchanged so heights transition smoothly
+    let bars = host.querySelector(".vbars");
+    const sig = rows.map((r) => r.hour).join("|");
+    if (!bars || bars.dataset.sig !== sig) {
+      host.innerHTML = `<div class="vbars" data-sig="${esc(sig)}">${rows.map(() =>
+        `<div class="vcol"><span class="cnt"></span><div class="bar" style="height:0"></div></div>`).join("")}</div>
+        <div class="vlabels${rows.length > 12 ? " dense" : ""}" aria-hidden="true">${rows.map((r) => `<span>${hhmm(r.hour)}</span>`).join("")}</div>`;
+      bars = host.querySelector(".vbars");
+      void bars.offsetHeight; // commit 0 height so the first render animates up
+    }
+    const cols = bars.children;
+    rows.forEach((r, i) => {
+      const c = num(r.cnt);
+      const col = cols[i];
+      col.title = `${hhmm(r.hour)} · ${nf.format(c)} emails`;
+      col.querySelector(".cnt").textContent = c >= 10000 ? (c / 1000).toFixed(0) + "k" : nf.format(c);
+      // leave room (≈14px) for the count label above the tallest bar
+      col.querySelector(".bar").style.height = `calc(${(c / max) * 100}% - ${(c / max) * 14}px)`;
+    });
+    host.setAttribute("aria-label", "Emails sent per hour: " + rows.map((r) => `${hhmm(r.hour)} ${num(r.cnt)}`).join(", "));
+  }
+
+  function sortTypes(rows) {
+    return rows.slice().sort((a, b) => {
+      const ia = NT_ORDER.indexOf(a.notification_type), ib = NT_ORDER.indexOf(b.notification_type);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+    });
+  }
+
+  function renderRateChart(rows) {
+    const host = $("rateChart");
+    if (!rows.length) { host.innerHTML = `<div class="empty">No data yet.</div>`; host.dataset.sig = ""; return; }
+    const sig = rows.map((r) => r.notification_type).join("|");
+    if (host.dataset.sig !== sig) {
+      host.dataset.sig = sig;
+      host.innerHTML = rows.map((r) => `
+        <div class="hrow" role="listitem" data-nt="${esc(r.notification_type)}">
+          <span class="lab">${esc(ntLabel(r.notification_type))}</span>
+          <div class="track"><div class="fill"></div></div>
+          <span class="val">0.0%</span>
+        </div>`).join("");
+      void host.offsetHeight;
+    }
+    [...host.children].forEach((row, i) => {
+      const r = rows[i];
+      const p = clamp(pct(num(r.delivered), num(r.sent)), 0, 100);
+      row.querySelector(".fill").style.width = p.toFixed(2) + "%";
+      animateNumber(row.querySelector(".val"), p, { suffix: "%", decimals: 1 });
+      row.setAttribute("aria-label", `${ntLabel(r.notification_type)}: ${p.toFixed(1)}% delivered`);
+    });
+  }
+
+  function renderTypeTable(rows) {
+    const body = $("typeBody");
+    if (!rows.length) {
+      body.innerHTML = `<tr><td colspan="7" class="empty">No notifications sent yet.</td></tr>`;
+      body.dataset.sig = "";
+      $("typeMeta").textContent = "";
+      return;
+    }
+    const sig = rows.map((r) => r.notification_type).join("|");
+    if (body.dataset.sig !== sig) {
+      body.dataset.sig = sig;
+      body.innerHTML = rows.map((r) => `
+        <tr data-nt="${esc(r.notification_type)}">
+          <td><span class="pill" data-nt="${esc(r.notification_type)}">${esc(ntLabel(r.notification_type))}</span></td>
+          <td class="num" data-k="sent">0</td>
+          <td class="num" data-k="delivered">0</td>
+          <td class="num" data-k="opened">0</td>
+          <td class="num" data-k="clicked">0</td>
+          <td class="num rate"><span class="mini"><i style="width:0"></i></span><span data-k="drate">0.0%</span></td>
+          <td class="num rate" data-k="orate">0.0%</td>
+        </tr>`).join("");
+    }
+    let total = 0;
+    [...body.rows].forEach((tr, i) => {
+      const r = rows[i];
+      const sent = num(r.sent), del = num(r.delivered), op = num(r.opened), cl = num(r.clicked);
+      total += sent;
+      const q = (k) => tr.querySelector(`[data-k="${k}"]`);
+      animateNumber(q("sent"), sent);
+      animateNumber(q("delivered"), del);
+      animateNumber(q("opened"), op);
+      animateNumber(q("clicked"), cl);
+      const dr = pct(del, sent), or = pct(op, del);
+      animateNumber(q("drate"), dr, { suffix: "%", decimals: 1 });
+      animateNumber(q("orate"), or, { suffix: "%", decimals: 1 });
+      tr.querySelector(".mini i").style.width = clamp(dr, 0, 100).toFixed(1) + "%";
+    });
+    $("typeMeta").textContent = `${nf.format(total)} sent across ${rows.length} type${rows.length === 1 ? "" : "s"}`;
+  }
+
+  function renderCarriers(rows) {
+    const host = $("carriers");
+    const byName = new Map(rows.map((r) => [r.carrier, r]));
+    const names = [...CARRIERS.filter((c) => byName.has(c) || !rows.length), ...rows.map((r) => r.carrier).filter((c) => !CARRIERS.includes(c))];
+    const list = names.map((n) => byName.get(n) || { carrier: n, shipments: 0, emails_sent: 0, delivered: 0 });
+    const sig = names.join("|");
+    if (host.dataset.sig !== sig) {
+      host.dataset.sig = sig;
+      host.innerHTML = list.map((r) => `
+        <article class="card carrier" aria-label="${esc(r.carrier)} performance">
+          <div class="carrier-head"><span class="carrier-name">${esc(r.carrier)}</span><span class="carrier-badge" aria-hidden="true">${esc(String(r.carrier).slice(0, 3).toUpperCase())}</span></div>
+          <div class="stats">
+            <div class="stat"><span class="stat-k">Shipments</span><span class="stat-v" data-k="ship">0</span></div>
+            <div class="stat"><span class="stat-k">Emails Sent</span><span class="stat-v" data-k="sent">0</span></div>
+            <div class="stat"><span class="stat-k">Delivery Rate</span><span class="stat-v green" data-k="rate">0.0%</span></div>
+          </div>
+          <div class="meter" role="meter" aria-label="${esc(r.carrier)} delivery rate" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+        </article>`).join("");
+      void host.offsetHeight;
+    }
+    [...host.children].forEach((card, i) => {
+      const r = list[i];
+      const rate = clamp(pct(num(r.delivered), num(r.emails_sent)), 0, 100);
+      animateNumber(card.querySelector('[data-k="ship"]'), r.shipments);
+      animateNumber(card.querySelector('[data-k="sent"]'), r.emails_sent);
+      animateNumber(card.querySelector('[data-k="rate"]'), rate, { suffix: "%", decimals: 1 });
+      const m = card.querySelector(".meter");
+      m.querySelector("i").style.width = rate.toFixed(2) + "%";
+      m.setAttribute("aria-valuenow", rate.toFixed(1));
+    });
+  }
+
+  /* ═══════════════════════════ Render: feed ═══════════════════════════ */
+  const evKey = (e) => e.id != null ? "id:" + e.id : [e.email_id, e.event_type, e.occurred_at].join("|");
+  const evTime = (e) => new Date(e.occurred_at || e.created_at || e.ts || 0).getTime() || 0;
+
+  function mergeEvents(incoming) {
+    // De-dupe by key; server rows (with id) replace SSE rows describing the same event
+    const map = new Map();
+    const sseKey = (e) => [e.email_id, e.event_type, e.occurred_at].join("|");
+    for (const e of feedEvents) map.set(sseKey(e), e);
+    for (const e of incoming) map.set(sseKey(e), { ...map.get(sseKey(e)), ...e });
+    feedEvents = [...map.values()].sort((a, b) => evTime(b) - evTime(a)).slice(0, MAX_EVENTS);
+  }
+
+  function renderFeed() {
+    const ul = $("feed");
+    const visible = feedFilter === "all" ? feedEvents : feedEvents.filter((e) => e.event_type === feedFilter);
+    $("feedMeta").textContent = `${nf.format(feedEvents.length)} event${feedEvents.length === 1 ? "" : "s"}` +
+      (feedFilter !== "all" ? ` · ${nf.format(visible.length)} ${feedFilter}` : "");
+
+    if (!visible.length) {
+      ul.innerHTML = `<li class="empty">${feedEvents.length ? "No " + esc(feedFilter) + " events yet." : "Waiting for events — run a simulation to see them stream in."}</li>`;
+      return;
+    }
+
+    const pinned = ul.scrollTop < 8;
+    const prevH = ul.scrollHeight;
+    const frag = document.createDocumentFragment();
+    for (const e of visible) {
+      const key = evKey(e);
+      const li = document.createElement("li");
+      li.className = "feed-item";
+      if (!firstFeedRender && !renderedKeys.has(key) && !reduceMotion) li.classList.add("new");
+      const nt = e.notification_type || "unknown", et = e.event_type || "unknown";
+      li.innerHTML = `
+        <time class="feed-time" datetime="${esc(e.occurred_at || "")}">${hhmmss(e.occurred_at || e.created_at || e.ts)}</time>
+        <div class="feed-body">
+          <span class="pill" data-et="${esc(et)}">${esc(etLabel(et))}</span>
+          <span class="pill" data-nt="${esc(nt)}">${esc(ntLabel(nt))}</span>
+          ${e.recipient ? `<span class="feed-recipient">${esc(e.recipient)}</span>` : ""}
+        </div>
+        <span class="feed-id" title="Shipment ${esc(e.shipment_id || "")}">${esc(shortId(e.shipment_id))}</span>`;
+      frag.append(li);
+    }
+    ul.replaceChildren(frag);
+    for (const e of feedEvents) renderedKeys.add(evKey(e));
+    if (renderedKeys.size > 2000) { renderedKeys.clear(); feedEvents.forEach((e) => renderedKeys.add(evKey(e))); }
+    firstFeedRender = false;
+    if (!pinned) ul.scrollTop += ul.scrollHeight - prevH;   // keep reader's place
+  }
+
+  $("filters").addEventListener("click", (e) => {
+    const b = e.target.closest(".filter"); if (!b) return;
+    feedFilter = b.dataset.f;
+    document.querySelectorAll(".filter").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    firstFeedRender = true;   // don't animate on filter switch
+    renderFeed();
+  });
+
+  /* ═══════════════════════════ Data loading ═══════════════════════════ */
+  let dashInflight = null;
+  async function loadDashboard() {
+    if (dashInflight) return dashInflight;
+    const v = modeVersion;
+    dashInflight = (async () => {
+      try {
+        const d = await api("GET", `/api/dashboard?mode=${mode}`);
+        if (v === modeVersion) renderDashboard(d);
+      } catch (err) { console.warn("[dashboard]", err); }
+      finally { dashInflight = null; }
+    })();
+    return dashInflight;
+  }
+  async function loadEvents() {
+    const v = modeVersion;
+    try {
+      const d = await api("GET", `/api/events?limit=100&mode=${mode}`);
+      if (v !== modeVersion) return;
+      mergeEvents(Array.isArray(d?.events) ? d.events : []);
+      renderFeed();
+    } catch (err) { console.warn("[events]", err); }
+  }
+
+  let refreshTimer = null;
+  function debouncedRefresh() {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(loadDashboard, REFRESH_DEBOUNCE_MS);
+  }
+
+  /* ═══════════════════════════ SSE ═══════════════════════════ */
+  let es = null, retries = 0, retryTimer = null;
+
+  function connectSSE() {
+    clearTimeout(retryTimer);
+    if (!("EventSource" in window)) return;
+    if (es) es.close();
+    es = new EventSource("/stream");
+    es.onopen = () => { retries = 0; };
+    es.onmessage = (e) => {
+      let msg; try { msg = JSON.parse(e.data); } catch { return; }
+      handleSSE(msg);
+    };
+    es.onerror = () => {
+      es.close(); es = null;
+      const delay = Math.min(30000, 2000 * Math.pow(1.5, retries++));
+      retryTimer = setTimeout(connectSSE, delay);
+    };
+  }
+
+  function handleSSE(msg) {
+    if (!msg || typeof msg !== "object") return;
+    switch (msg.type) {
+      case "event.received": {
+        const { type, ts, ...ev } = msg;
+        if (!ev.occurred_at) ev.occurred_at = ts;
+        mergeEvents([ev]);
+        renderFeed();
+        break;
+      }
+      case "simulation.started":
+        [1500, 4000, 8000].forEach((ms) => setTimeout(loadDashboard, ms));
+        break;
+      case "simulation.continuous":
+        setContinuous(true, msg.rate);
+        break;
+      case "simulation.stopped":
+        setContinuous(false);
+        break;
+      case "batch.sent":
+        [1500, 4000, 8000].forEach((ms) => setTimeout(loadDashboard, ms));
+        break;
+    }
+    debouncedRefresh();
+  }
+
+  /* ═══════════════════════════ Controls ═══════════════════════════ */
+  function readInt(input, lo, hi) {
+    const raw = input.value.trim();
+    const n = Math.floor(Number(raw));
+    const ok = raw !== "" && Number.isFinite(n) && n >= lo && n <= hi;
+    input.setAttribute("aria-invalid", String(!ok));
+    return ok ? n : null;
+  }
+  $("count").addEventListener("input", () => readInt($("count"), 1, 500));
+  $("count").addEventListener("blur", () => {
+    const n = Math.floor(Number($("count").value));
+    if ($("count").value !== "" && Number.isFinite(n)) $("count").value = clamp(n, 1, 500);
+    readInt($("count"), 1, 500);
+  });
+
+  $("simForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const count = readInt($("count"), 1, 500);
+    if (count == null) { $("count").focus(); toast("Shipments must be between 1 and 500", "error"); return; }
+    const scenario = $("scenario").value;
+    const btn = $("simBtn");
+    btn.disabled = true; btn.setAttribute("aria-busy", "true");
+    $("simLabel").textContent = "Simulating...";
+    try {
+      const r = await api("POST", "/api/simulate", { count, scenario });
+      toast(`Simulating ${nf.format(num(r?.shipment_count) || count)} shipments (${$("scenario").selectedOptions[0].text})`, "success");
+      [1500, 4000, 8000].forEach((ms) => setTimeout(loadDashboard, ms));
+    } catch (err) {
+      toast(`Simulation failed: ${err.message}`, "error");
+    } finally {
+      btn.disabled = false; btn.setAttribute("aria-busy", "false");
+      $("simLabel").textContent = "Simulate";
+    }
+  });
+
+  function setContinuous(on, rate) {
+    continuousOn = on;
+    const sw = $("contSwitch");
+    sw.setAttribute("aria-checked", String(on));
+    $("contState").textContent = on ? `On · ${rate ?? $("rate").value}/min` : "Off";
+    $("contState").classList.toggle("on", on);
+    if (on && rate) $("rate").value = rate;
+  }
+
+  async function postContinuous(action) {
+    const rate = readInt($("rate"), 1, 600);
+    if (action === "start" && rate == null) { $("rate").focus(); toast("Per minute must be between 1 and 600", "error"); return; }
+    const sw = $("contSwitch");
+    sw.disabled = true;
+    try {
+      const r = await api("POST", "/api/simulate/continuous", { action, rate: rate ?? 10, scenario: $("scenario").value });
+      const running = r?.status === "running";
+      setContinuous(running, r?.rate);
+      toast(running ? `Continuous simulation on · ${r.rate}/min` : "Continuous simulation stopped", running ? "success" : "info");
+    } catch (err) {
+      toast(`Could not ${action} continuous mode: ${err.message}`, "error");
+    } finally {
+      sw.disabled = false;
+    }
+  }
+  $("contSwitch").addEventListener("click", () => postContinuous(continuousOn ? "stop" : "start"));
+  // Changing rate or scenario while running restarts with the new settings
+  $("rate").addEventListener("change", () => { if (continuousOn && readInt($("rate"), 1, 600) != null) postContinuous("start"); });
+  $("scenario").addEventListener("change", () => { if (continuousOn) postContinuous("start"); });
+
+  /* ═══════════════════════════ Toasts ═══════════════════════════ */
+  function toast(message, type = "info") {
+    const t = document.createElement("div");
+    t.className = `toast ${type}`;
+    t.setAttribute("role", type === "error" ? "alert" : "status");
+    t.textContent = message;
+    $("toasts").append(t);
+    while ($("toasts").children.length > 4) $("toasts").firstElementChild.remove();
+    setTimeout(() => {
+      t.classList.add("out");
+      setTimeout(() => t.remove(), 320);
+    }, 4000);
+  }
+
+  /* ═══════════════════════════ Mode switching ═══════════════════════════ */
+  let mode = "demo";             // "demo" | "live"
+  let modeVersion = 0;           // incremented on every switch — stale fetches are discarded
+  let liveAvailable = false;
+
+  function switchMode(newMode) {
+    if (newMode === mode) return;
+    mode = newMode;
+    modeVersion++;
+    $("demoBtn").classList.toggle("active", mode === "demo");
+    $("liveBtn").classList.toggle("active", mode === "live");
+    // Show/hide the appropriate control bar
+    $("simForm").style.display = mode === "demo" ? "" : "none";
+    $("liveControls").style.display = mode === "live" ? "flex" : "none";
+    // Cancel any in-flight/pending requests from the previous mode
+    dashInflight = null;
+    clearTimeout(refreshTimer);
+    // Clear events and reload data for the new mode
+    feedEvents = [];
+    renderFeed();
+    loadDashboard();
+    loadEvents();
+  }
+
+  async function checkLiveStatus() {
+    try {
+      const s = await api("GET", "/api/live/status");
+      liveAvailable = !!s?.available;
+      if (liveAvailable) {
+        $("liveBtn").disabled = false;
+        const from = s.inbox_address || s.from_email || "—";
+        $("liveInfo").innerHTML = `<strong>From:</strong> <code>${esc(from)}</code> · Emails are sent via the Telnyx Email API with open/click tracking.`;
+      }
+    } catch { /* live not available */ }
+  }
+
+  $("demoBtn").addEventListener("click", () => switchMode("demo"));
+  $("liveBtn").addEventListener("click", () => { if (liveAvailable) switchMode("live"); });
+
+  $("liveSendBtn").addEventListener("click", async () => {
+    const countInput = $("liveCount");
+    const n = Math.floor(Number(countInput.value));
+    if (!Number.isFinite(n) || n < 1 || n > 100) {
+      countInput.setAttribute("aria-invalid", "true");
+      toast("Count must be between 1 and 100", "error");
+      return;
+    }
+    countInput.setAttribute("aria-invalid", "false");
+    const btn = $("liveSendBtn");
+    btn.disabled = true; btn.setAttribute("aria-busy", "true");
+    $("liveSendLabel").textContent = "Sending...";
+    $("liveResult").style.display = "none";
+    try {
+      const r = await api("POST", "/api/live/send", { count: n });
+      const sent = num(r?.sent); const failed = num(r?.failed);
+      $("liveResult").innerHTML = `<span class="ok">${nf.format(sent)} sent</span>${failed ? ` · <span class="fail">${nf.format(failed)} failed</span>` : ""}`;
+      $("liveResult").style.display = "";
+      toast(`Sent ${nf.format(sent)} real email${sent === 1 ? "" : "s"} via Telnyx`, "success");
+      [1500, 4000, 8000].forEach((ms) => setTimeout(loadDashboard, ms));
+    } catch (err) {
+      toast(`Live send failed: ${err.message}`, "error");
+    } finally {
+      btn.disabled = false; btn.setAttribute("aria-busy", "false");
+      $("liveSendLabel").textContent = "Send Real Emails";
+    }
+  });
+
+  /* ═══════════════════════════ Init ═══════════════════════════ */
+  async function init() {
+    renderCarriers([]);           // placeholder cards until data arrives
+    renderFeed();
+    await Promise.all([loadDashboard(), loadEvents(), checkLiveStatus()]);
+    connectSSE();
+    setInterval(() => {
+      if (document.hidden) return;
+      loadDashboard();
+      loadEvents();
+    }, POLL_MS);
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { loadDashboard(); loadEvents(); } });
+  init();
+})();
+</script>
+</body>
+</html>

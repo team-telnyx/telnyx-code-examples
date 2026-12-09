@@ -1774,6 +1774,12 @@ examples:
     framework: flask
     folder: x402-usdc-account-funder-python
 
+  - product: sms
+    use_case: incident-response-desk
+    language: nodejs
+    framework: nextjs
+    folder: signaldesk
+
   - product: voice
     use_case: branded-caller-id-manager
     language: python
@@ -3355,6 +3361,24 @@ examples:
     framework: node
     folder: setup-email-api-nodejs
 
+  - product: email
+    use_case: batch-send
+    language: nodejs
+    framework: express
+    folder: email-batch-send-nodejs
+
+  - product: email
+    use_case: ecommerce-email-support
+    language: nodejs
+    framework: express
+    folder: ecommerce-email-support-nodejs
+
+  - product: email
+    use_case: logistics-email-dashboard
+    language: nodejs
+    framework: express
+    folder: logistics-email-dashboard-nodejs
+
   - product: sms
     use_case: audio-transcribe-summarize-sms
     language: nodejs
@@ -3657,10 +3681,28 @@ examples:
     use_case: "auto-generated-from-linear"
     language: typescript
     framework: edge
+    folder: dispatch-line
+
+  - product: ai
+    use_case: "auto-generated-from-linear"
+    language: typescript
+    framework: edge
     folder: fluency-lab
+
+  - product: ai
+    use_case: patient-access-hospital-demo
+    language: typescript
+    framework: edge
+    folder: patient-access-hospital-demo
 
   - product: ai
     use_case: acp-agent-fleet
     language: acp
     framework: agent-control-plane
     folder: agent-fleet
+
+  - product: ai
+    use_case: "auto-generated-from-linear"
+    language: python
+    framework: flask
+    folder: cpu-sandbox-code-execution-demo
