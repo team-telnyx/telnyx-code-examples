@@ -8,6 +8,9 @@
   "scripts": {
     "deploy": "telnyx-edge ship",
     "types": "telnyx-edge types",
+    "setup": "npx tsx scripts/setup.ts",
+    "driver": "npx tsx scripts/driver.ts",
+    "desk": "npx tsx scripts/desk.ts",
     "smoke": "npx tsx smoke_test.ts",
     "test": "npx tsx smoke_test.ts"
   },

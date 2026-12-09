@@ -24,7 +24,7 @@ That API has no memory and no alerting. It will happily tell you what happened i
 
 `gate-ledger` answers those by being a **durable entity**, not a dashboard export. One `GateLedger` actor per gateway instance. It files every key's limits at birth, polls spend logs on a schedule, warns at 80% of budget, flags `budget_exceeded` refusals, and pages when a blocked key serves traffic after its grace window.
 
-The demo moment: the ledger flags a support key at 82% of budget on day 4 — and one request shows `failure` under a key the auditor had blocked on Monday.
+The demo moment: the ledger warns the instant the support key crosses 80% of its two-cent budget, marks `budget_exceeded` when spend reaches it, and the staging key the setup blocked stays refused after the grace window — one staging attempt, no traffic, no violation.
 
 ---
 
@@ -33,7 +33,8 @@ The demo moment: the ledger flags a support key at 82% of budget on day 4 — an
 - Node.js 20+
 - A Telnyx account with Agent Gateway enabled
 - The `telnyx-edge` CLI
-- A provisioned Agent Gateway instance with at least two keys (a `support` key with a small `max_budget`, and a `staging` key you can block)
+- A provisioned WireGuard Interface on the account (reused by `npm run setup` — it never creates one, because interfaces carry a recurring charge)
+- Budget enforcement only applies to instances created on or after 2026‑10‑29, which is why `npm run setup` creates a fresh instance
 
 Authenticate the CLI once:
 
@@ -48,10 +49,17 @@ telnyx-edge auth api-key set <YOUR_TELNYX_API_KEY>
 ```
 gate-ledger/
 ├── src/
-│   └── index.ts        # the GateLedger actor + the POST /adopt route
+│   ├── index.ts          # the GateLedger actor + the POST /adopt and GET /desk routes
+│   ├── book.ts           # DeskBook/DeskKey types — shared by the actor and the desk UI
+│   └── desk-page.ts      # the one-page desk UI (GET /desk?format=html), zero dependencies
+├── scripts/
+│   ├── lib.ts            # shared helpers: .env loader, REST client, formatting
+│   ├── setup.ts          # npm run setup  — provisions the live demo (instance + keys)
+│   ├── driver.ts         # npm run driver — drives the warn → 422 → post-grace flow
+│   └── desk.ts           # npm run desk   — one-screen ANSI table of the book
 ├── package.json
 ├── tsconfig.json
-├── telnyx.toml         # bindings: actor, secret, SQL database
+├── telnyx.toml           # bindings: actor, secret, SQL database
 ├── .env.example
 └── smoke_test.ts
 ```
@@ -59,9 +67,9 @@ gate-ledger/
 `src/index.ts` is the whole sample. It exports two things:
 
 1. `class GateLedger extends Agent<Env, LedgerState>` — the audit book
-2. a default `fetch` handler — the thin `POST /adopt` route that births the actor
+2. a default `fetch` handler — the thin `POST /adopt` route that births the actor, and the read-only `GET /desk` route that serves the book (JSON, or the desk UI page)
 
-There is no separate ops app. The "ops app" in the demo flow *is* that route.
+The scripts are thin clients: they hold no ledger state. `setup.ts` provisions real resources once, `driver.ts` generates real traffic, `desk.ts` renders what the actor serves. There is no separate ops app. The "ops app" in the demo flow *is* that route.
 
 ---
 
@@ -294,18 +302,13 @@ Month-to-date spend is `SUM(spend_usd)` for that key since the period start. The
 
 ```ts
 const pct = (spend / k.max_budget) * 100;
-const fail = await this.env.LEDGER_DB.prepare(
-  `SELECT row_id FROM spend_rows WHERE key_id = ? AND status = 'failure' AND started_at >= ? LIMIT 1`
-).bind(k.key_id, since).all();
-const over = spend >= k.max_budget || (((fail.results ?? []) as unknown[]).length > 0 && pct >= this.warnPct());
+// Marked from filed spend: the request that crosses a budget completes,
+// the next is refused with 422 budget_exceeded and lands as a `failure`
+// row (filed like any other). 429 rows are not given special handling.
+const over = spend >= k.max_budget;
 ```
 
-Two ways to be `over`:
-
-1. spend has actually reached `max_budget`, or
-2. there is a `failure` row in this period **and** spend is already at or above `WARN_PCT`
-
-The second clause is the honest workaround for a real limitation: **spend-log rows carry no HTTP status**. The gateway refuses with `422 budget_exceeded`, but the row that lands just says `status: "failure"`. So the ledger treats "a failure on a key that's already at 80%+" as a budget refusal. The assumption is documented at the top of `src/index.ts`, and the desk surfaces it as a `budgetExceeded` flag rather than claiming certainty.
+One way to be `over`: spend reached `max_budget` within the period. The refusal and the spend are two views of the same event — the request that *crosses* the budget completes and is billed (its row lands in spend logs), and the *next* request is refused with `422 budget_exceeded`. Because spend-log rows carry no HTTP status, the refusal row itself can't be distinguished from any other `failure` — so the ledger anchors on the spend sum, which is exact, and the desk surfaces the flag as `budgetExceeded` the moment cumulative spend reaches the budget. Rate-limit refusals (`429` + `retry-after`) are filed like any other row; the ledger gives them no special handling.
 
 Flags are written into `flaggedKeys` under the period-scoped key, and only pushed to the `warned` / `exceeded` return arrays if they were *newly* set. That's the idempotency: sweep 1 warns, sweeps 2..N are silent.
 
@@ -349,7 +352,7 @@ A key with no spend row in `DORMANT_DAYS` (default 7) — or with no rows at all
 
 ### 5.9 The desk — `@rpc ledger()`
 
-`ledger()` is a public async method on the actor, which makes it callable over RPC from a stub. It returns a `DeskBook`: one screen, no dashboard, no HTTP endpoint.
+`ledger()` is a public async method on the actor, which makes it callable over RPC from a stub. It returns a `DeskBook`: one screen. Each read runs an on-demand sweep first — idempotent (cursor + `row_id` dedup) — so the book always reflects live spend.
 
 ```ts
 const stub = env.LEDGER.get(env.LEDGER.idFromName(instanceId));
@@ -369,7 +372,11 @@ Per key it reports:
 
 Plus `totals` (`spendUsd`, `keys`, `flagged`, `violations`) and the current `cursors.spendLogs` — so you can tell at a glance whether the sweep is keeping up.
 
-The sample's `desk` script (`npm run desk`) wraps this call and prints the book. It's a CLI over RPC, deliberately: the actor is the source of truth, and the desk is a read.
+The book has three surfaces, all read-only, all rendering the same `DeskBook`:
+
+- `npm run desk` — the CLI: fetches `GET /desk` and prints a one-screen ANSI table (add `--watch` to re-render every 5s, `--json` for the raw book).
+- `GET /desk` — the JSON book over `stub.ledger()`.
+- `GET /desk?format=html` — the one-page desk UI: budget bars, flag chips, the violation banner, auto-refreshing every 15s. One dependency-free HTML file served from the same worker; the actor stays the source of truth and the page stays a read.
 
 ### 5.10 The gateway client
 
@@ -400,28 +407,76 @@ The ledger is **read-only** against the gateway. It never PATCHes a budget, neve
 ## 6. The demo, end to end
 
 ```
-Monday 08:00  POST /adopt {"instanceId": "<gw id>"}
-              → actor born, every key's limits filed into key_inventory
-              → first sweep scheduled
+setup (npm run setup)
+        provisions the demo: reuses a provisioned WireGuard Interface, creates a
+        fresh Agent Gateway instance, issues `support` (max_budget=$0.02/30d) and
+        `staging` (blocked=true via PATCH), saves .gate-ledger-demo.json, stamps
+        AGENT_GATEWAY_INSTANCE_ID into telnyx.toml, adopts the ledger.
 
-Monday 09:00  sweep fires
-              → GET spend_logs (24h window), rows filed into spend_rows
-              → support key crosses 80% → flagged "warn:support:<period>"
-              → desk shows: support 82%, day 4 of 30
+driver (npm run driver)
+        1. warms up: GET {gateway_url}/v1/models with the support key — free
+        2. drives GLM-5.3-Flash completions; est spend ticks up per call
+        3. est crosses WARN_PCT (80% of $0.02) → warn printed; calls continue
+        4. gateway refuses with 422 budget_exceeded → refusal printed; loop ends
+        5. polls the desk until the ledger flags budget_exceeded
+        6. holds past BLOCK_TTL (60s), then makes exactly ONE call with the
+           blocked staging key — the gateway refuses it; no violation fires
+        7. prints the final book
 
-Monday 09:20  a completion is refused with 422 budget_exceeded
-              → the refusal lands as a failure row
-              → next sweep files it, sees failure + pct >= 80
-              → flagged "exceeded:support:<period>"
+desk (npm run desk, or GET /desk?format=html)
+        renders the book the ledger serves: every key's spend/pct/flags, the
+        cursors, and the totals line — in the terminal or the browser.
+```
 
-Monday 14:00  team blocks the staging key (PATCH keys/{key_id} {blocked: true})
+Concretely, a desk read after the driver runs looks roughly like:
+
+```json
+{
+  "instanceId": "32ce035d-3165-4031-b1a7-a7c0c259590a",
+  "adoptedAt": "2026-12-14T08:00:03.114Z",
+  "sweepCount": 26,
+  "cursors": { "spendLogs": "2026-12-15T09:00:00.000Z" },
+  "keys": [
+    {
+      "keyId": "kk_01J...",
+      "name": "support",
+      "maxBudget": 0.02,
+      "budgetResetsAt": "2027-01-08T00:00:00.000Z",
+      "blocked": false,
+      "spendUsd": 0.0161,
+      "pctOfBudget": 80.5,
+      "flags": { "warn": true, "budgetExceeded": false, "dormant": false },
+      "violation": null
+    },
+    {
+      "keyId": "kk_01K...",
+      "name": "staging",
+      "maxBudget": 0.02,
+      "budgetResetsAt": "2027-01-08T00:00:00.000Z",
+      "blocked": true,
+      "spendUsd": 0,
+      "pctOfBudget": 0,
+      "flags": { "warn": false, "budgetExceeded": false, "dormant": true },
+      "violation": null
+    }
+  ],
+  "totals": { "spendUsd": 0.0161, "keys": 2, "flagged": 1, "violations": 0 }
+}
+```
+
+The same book renders as the desk UI (budget bars, flag chips, the `✕ budget_exceeded` badge once spend reaches the budget, the `🚨 violation` banner only if a blocked key served traffic after its grace window).
+
+Other states the book catches over time — re-block or re-budget with a `PATCH` and the next sweep picks it up:
+
+```
+Monday 14:00  team blocks a key (PATCH keys/{key_id} {blocked: true})
               → next sweep notices, stamps blockedAt
 
-Tuesday 09:00 the staging key's row appears in spend logs
+Tuesday 09:00 that key's row appears in spend logs
               → started_at > blockedAt + 60s
               → exactly one violation raised, latched in blockedViolations
 
-Tuesday 09:00 ops lead raises the support key's budget to 200
+Tuesday 10:00 ops lead raises the support key's budget (PATCH max_budget)
               → next sweep re-files the limits row (adopted_at preserved)
               → new budget_resets_at → new period key → warning eligible again
 
@@ -433,57 +488,21 @@ Mid-sweep     pod killed
               → rows land exactly once (deduped on row_id)
 ```
 
-A desk read after the Tuesday budget bump looks roughly like:
-
-```json
-{
-  "instanceId": "gw_01H...",
-  "adoptedAt": "2026-12-14T08:00:03.114Z",
-  "sweepCount": 26,
-  "cursors": { "spendLogs": "2026-12-15T09:00:00.000Z" },
-  "keys": [
-    {
-      "keyId": "key_support",
-      "name": "support",
-      "maxBudget": 200,
-      "budgetResetsAt": "2027-01-01T00:00:00.000Z",
-      "blocked": false,
-      "spendUsd": 164.0,
-      "pctOfBudget": 82,
-      "flags": { "warn": true, "budgetExceeded": true, "dormant": false },
-      "violation": null
-    },
-    {
-      "keyId": "key_staging",
-      "name": "staging",
-      "maxBudget": 50,
-      "budgetResetsAt": "2027-01-01T00:00:00.000Z",
-      "blocked": true,
-      "spendUsd": 12.4,
-      "pctOfBudget": 24.8,
-      "flags": { "warn": false, "budgetExceeded": false, "dormant": false },
-      "violation": "2026-12-15T09:00:00.000Z"
-    }
-  ],
-  "totals": { "spendUsd": 176.4, "keys": 2, "flagged": 1, "violations": 1 }
-}
-```
-
 ---
 
-## 7. Demo mode vs live mode
+## 7. Live mode (the only mode)
 
 The auditor itself is **always safe**. It only issues `GET` requests against Agent Gateway and writes to its own SQL database. Running it never spends money, never blocks a key, never changes a budget. There is no dry-run flag to flip because there is nothing to dry-run.
 
-The demo/live split lives in the **traffic driver** — the separate script that provisions the instance, creates the two keys, and generates real completions until the support key crosses `WARN_PCT` and then gets refused with `422 budget_exceeded`.
+Everything else is live, on purpose:
 
-**Demo mode (default).** The driver runs against fixtures: it seeds representative `spend_rows` and `key_inventory` rows directly so you can exercise the sweep, the 80% warning, the refusal flag, the blocked-key detector, and the desk without provisioning anything. Use this to rehearse the whole flow offline. Point `TELNYX_API_BASE` at a local stub if you want the sweep's `GET`s to resolve too.
+- `npm run setup` provisions a real Agent Gateway instance on a real WireGuard Interface, issues two real keys, and blocks one of them with a real `PATCH`. It never seeds anything.
+- `npm run driver` generates real completions through the real gateway: the support key crosses `WARN_PCT`, the gateway refuses with `422 budget_exceeded`, and — after `BLOCK_TTL` — exactly one staging call, which the gateway refuses because the key is blocked.
+- The book fills only from the gateway's own spend logs. If the desk shows a flag, a refusal, or a violation, there is a real row behind it. Nothing is seeded, so you are never looking at a green desk and wondering whether it's real.
 
-**Live mode.** The driver provisions a real Agent Gateway instance and two keys — a `support` key with a small `max_budget`, and a `staging` key that gets blocked via `PATCH /keys/{key_id}`. It then generates real traffic: completions until the support key crosses `WARN_PCT`, continued calls until the gateway refuses with `422 budget_exceeded`, and — after `BLOCK_TTL` has elapsed — exactly one call with the staging key so its row shows up under a blocked key.
+Costs: the demo budget defaults to `$0.02` (`SUPPORT_BUDGET_USD`), so the whole run spends at most two cents on inference — plus the recurring charge for any WireGuard Interface the script reuses rather than creates.
 
-Fixtures are fallback only. If a signal can't be produced live (for example, if the gateway edge-rejects blocked calls before they're logged), the setup script seeds that one row and the README says so explicitly. You should never be looking at a green desk and wondering whether it's real.
-
-To switch: set the driver's mode flag (see the driver's own `--help`) and make sure `TELNYX_API_KEY` is present in `SECRETS`. Nothing in `src/index.ts` changes between modes.
+To re-run: `npm run setup` (idempotent — reuses the saved instance), `npm run driver`. Nothing in `src/index.ts` changes.
 
 ---
 

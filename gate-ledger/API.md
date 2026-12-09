@@ -1,6 +1,6 @@
 # API Reference — `gate-ledger`
 
-The sample exposes exactly **one HTTP route** (`POST /adopt`) plus a **two-method RPC surface** on the `GateLedger` actor (`onAdopt`, `ledger`). The actor is never addressed directly over HTTP — the route resolves it with `env.LEDGER.idFromName(instanceId)` and calls the stub.
+The sample exposes exactly **two HTTP routes** — `POST /adopt` (births the actor) and `GET /desk` (the read-only desk book) — plus the RPC surface on the `GateLedger` actor (`onAdopt`, `ledger`). The actor is never addressed directly over HTTP — each route resolves it with `env.LEDGER.idFromName(instanceId)` and calls the stub.
 
 Base URL (local / deployed worker): `http://localhost:8787` or `https://<worker>.<account>.edge.telnyx.com`
 
@@ -56,9 +56,55 @@ curl -sS -X POST http://localhost:8787/adopt \
 | `200` | Adopt succeeded, or the ledger was already adopted. | `{ instanceId, keys, adoptedAt }` |
 | `400` | Body is not valid JSON. | `{ "error": "invalid JSON body" }` |
 | `400` | `instanceId` missing, not a string, or empty/whitespace. | `{ "error": "instanceId is required" }` |
-| `404` | Any method other than `POST`, or any path other than `/adopt`. | `{ "error": "not found" }` |
+| `404` | Any other method/path combination. | `{ "error": "not found" }` |
 | `500` | `LEDGER` actor binding is not configured on the worker. | `{ "error": "LEDGER binding not configured" }` |
 | `500` | Adopt threw (Agent Gateway unreachable, `TELNYX_API_KEY` missing, non-2xx from the keys API). The underlying message is logged server-side only. | `{ "error": "adopt failed" }` |
+
+---
+
+## `GET /desk`
+
+The desk read. Resolves the ledger for `?instance=` (or the `AGENT_GATEWAY_INSTANCE_ID` env var) and returns `stub.ledger()`. Each read runs an on-demand sweep first, so the book reflects live spend; the response is the same `DeskBook` the `npm run desk` CLI renders.
+
+### Query parameters
+
+| Param | Type | Required | Description |
+|---|---|---|---|
+| `instance` | `string` | no | Gateway instance id. Defaults to the `AGENT_GATEWAY_INSTANCE_ID` env var. |
+| `format` | `"json" \| "html"` | no | `json` (default) returns the `DeskBook`; `html` — or an `Accept: text/html` request header — returns the one-page desk UI. |
+
+### Example request
+
+```bash
+curl -sS "http://localhost:8787/desk?instance=gw_01HZX8K4Q2N7V3M9"
+```
+
+### Response — `200 OK` (`format=json`)
+
+```json
+{
+  "instanceId": "gw_01HZX8K4Q2N7V3M9",
+  "adoptedAt": "2026-12-14T08:00:03.412Z",
+  "sweepCount": 4,
+  "cursors": { "spendLogs": "2026-12-14T09:00:00.000Z" },
+  "keys": [ ],
+  "totals": { "spendUsd": 0, "keys": 0, "flagged": 0, "violations": 0 }
+}
+```
+
+`keys` and `totals` follow the `DeskBook` shape below (see `stub.ledger()`).
+
+### Response — `200 OK` (`format=html`)
+
+`text/html; charset=utf-8` — the one-page desk UI: one card per key with a budget bar, flag chips (`⚠ warn`, `✕ budget_exceeded`, `⛔ blocked`, `zzz dormant`), a `🚨 violation` banner when a blocked key served traffic after its grace window, and totals. Auto-refreshes every 15 seconds; `Cache-Control: no-store`.
+
+### Status codes
+
+| Status | Condition | Body |
+|---|---|---|
+| `200` | Book rendered (JSON or HTML). | `DeskBook` / the desk UI page |
+| `400` | No `instance` param and no `AGENT_GATEWAY_INSTANCE_ID` env var. | `{ "error": "instanceId is required (pass ?instance= or set AGENT_GATEWAY_INSTANCE_ID)" }` |
+| `500` | `LEDGER` binding missing, or the RPC/`ledger()` call failed. | `{ "error": "LEDGER binding not configured" }` / `{ "error": "desk read failed" }` |
 
 ---
 
@@ -81,7 +127,7 @@ Same contract as `POST /adopt`'s `200` body. Throws `Error("instanceId is requir
 
 ### `stub.ledger()`
 
-Returns the one-screen audit book — the desk surface. Read-only; performs no writes and no upstream calls (it reads `key_inventory`, `spend_rows`, and actor state).
+Returns the one-screen audit book — the desk surface. Read-only: runs an on-demand sweep (idempotent; upstream `GET`s only), then reads `key_inventory`, `spend_rows`, and actor state. Never blocks a key or changes a budget.
 
 ```json
 {
@@ -143,7 +189,7 @@ Returns the one-screen audit book — the desk surface. Read-only; performs no w
 | `spendUsd` | `number` | Month-to-date spend, rounded to 2 dp. |
 | `pctOfBudget` | `number \| null` | `spendUsd / maxBudget * 100`, rounded to 2 dp; `null` when `maxBudget` is null/0. |
 | `flags.warn` | `boolean` | `warn:{keyId}:{period}` present in `flaggedKeys` — spend crossed `WARN_PCT`. |
-| `flags.budgetExceeded` | `boolean` | `exceeded:{keyId}:{period}` present — spend ≥ budget, or a `failure` row at/above `WARN_PCT`. |
+| `flags.budgetExceeded` | `boolean` | `exceeded:{keyId}:{period}` present — spend reached `max_budget` this period (the next request is refused with `422 budget_exceeded`). |
 | `flags.dormant` | `boolean` | Key is in `dormantKeys` (no spend row within `DORMANT_DAYS`). |
 | `violation` | `string \| null` | RFC 3339 timestamp the blocked-key violation was raised; `null` if none. |
 
@@ -184,7 +230,7 @@ Read from the worker environment at call time; invalid or non-positive values fa
 | Variable | Default | Effect on the contract |
 |---|---|---|
 | `SWEEP_EVERY` | `3600` | Seconds between `onSweep` runs; changes how fast `sweepCount` and `cursors.spendLogs` advance. |
-| `WARN_PCT` | `80` | Threshold for `flags.warn` and for treating a `failure` row as a budget refusal. |
+| `WARN_PCT` | `80` | Threshold for `flags.warn` (spend ≥ this percentage of budget). |
 | `BLOCK_TTL` | `60` | Grace seconds after `blockedAt`; traffic inside the window never produces a `violation`. |
 | `DORMANT_DAYS` | `7` | Lookback for `flags.dormant`. |
 | `TELNYX_API_BASE` | `https://api.telnyx.com/v2` | Upstream base URL (point at a sandbox/proxy for testing). |

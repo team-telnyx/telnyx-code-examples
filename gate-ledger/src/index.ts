@@ -3,11 +3,15 @@
 // env.LEDGER.idFromName(instanceId) from POST /adopt; files every key's limits,
 // sweeps spend logs on a schedule, warns at WARN_PCT, flags budget_exceeded
 // refusals, and pages when a blocked key serves traffic after BLOCK_TTL.
-// Desk = @rpc ledger() read through the Agent SDK stub binding.
+// Desk = @rpc ledger() read through the Agent SDK stub binding — served as the
+// `npm run desk` CLI table and the one-page HTML at GET /desk (format=html).
 // ASSUMPTIONS: (1) Agent Gateway endpoints are untyped in the edge runtime, so
 // they are called via raw REST with the TELNYX_API_KEY secret. (2) Spend-log
-// rows carry no HTTP status; a `failure` row on a key at/above WARN_PCT is
-// treated as a budget refusal (429 paging is a documented extension). (3) The
+// rows carry no HTTP status code; a key is marked budget_exceeded from filed
+// spend (spend >= max_budget) — the request that crosses a budget completes
+// and the next one is refused with 422 budget_exceeded, whose `failure` row
+// lands in spend logs. 429 rows are filed like any other (no special
+// handling). (3) The
 // keys API exposes no block timestamp; blockedAt is recorded when the ledger
 // first observes the key blocked (or at adopt for already-blocked keys).
 // (4) Budget period start = budget_resets_at minus one month.
@@ -16,11 +20,13 @@
 
 import { Agent } from "@telnyx/edge-runtime";
 import type { ActorNamespace, ActorStub, IdFromNameOptions, Secrets, SqlDatabase } from "@telnyx/edge-runtime";
+import type { DeskBook, DeskKey } from "./book";
+import { deskPage } from "./desk-page";
 
 interface Env {
   SECRETS: Secrets; LEDGER: LedgerNamespace; LEDGER_DB: SqlDatabase;
   SWEEP_EVERY?: string; WARN_PCT?: string; BLOCK_TTL?: string;
-  DORMANT_DAYS?: string; TELNYX_API_BASE?: string;
+  DORMANT_DAYS?: string; TELNYX_API_BASE?: string; AGENT_GATEWAY_INSTANCE_ID?: string;
 }
 
 interface LedgerNamespace extends ActorNamespace {
@@ -37,8 +43,6 @@ interface LedgerState extends Record<string, unknown> {
 interface GwKey { id: string; name?: string; max_budget?: number | null; budget_resets_at?: string | null; blocked?: boolean; }
 interface GwSpendRow { id: string; key_id: string; model?: string; operation?: string; status?: string; spend?: number; prompt_tokens?: number; completion_tokens?: number; started_at: string; }
 interface InventoryRow { key_id: string; name: string; max_budget: number | null; budget_resets_at: string | null; blocked: number; }
-interface DeskKey { keyId: string; name: string; maxBudget: number | null; budgetResetsAt: string | null; blocked: boolean; spendUsd: number; pctOfBudget: number | null; flags: { warn: boolean; budgetExceeded: boolean; dormant: boolean }; violation: string | null; }
-interface DeskBook { instanceId: string; adoptedAt: string | null; sweepCount: number; cursors: { spendLogs: string | null }; keys: DeskKey[]; totals: { spendUsd: number; keys: number; flagged: number; violations: number }; }
 
 const intEnv = (v: string | undefined, d: number): number => { const n = v ? Number.parseInt(v, 10) : NaN; return Number.isFinite(n) && n > 0 ? n : d; };
 const round2 = (n: number): number => Math.round(n * 100) / 100;
@@ -120,8 +124,10 @@ export class GateLedger extends Agent<Env, LedgerState> {
       const since = periodStart(k.budget_resets_at);
       const spend = await this.sumSpend(k.key_id, since);
       const pct = (spend / k.max_budget) * 100;
-      const fail = await this.env.LEDGER_DB.prepare(`SELECT row_id FROM spend_rows WHERE key_id = ? AND status = 'failure' AND started_at >= ? LIMIT 1`).bind(k.key_id, since).all();
-      const over = spend >= k.max_budget || (((fail.results ?? []) as unknown[]).length > 0 && pct >= this.warnPct());
+      // Marked from filed spend: the request that crosses a budget completes,
+      // the next is refused with 422 budget_exceeded and lands as a `failure`
+      // row (filed like any other). 429 rows are not given special handling.
+      const over = spend >= k.max_budget;
       if (over) {
         const key = `exceeded:${k.key_id}:${period}`;
         if (!flagged[key]) { flagged[key] = new Date().toISOString(); exceeded.push(k.key_id); }
@@ -160,6 +166,10 @@ export class GateLedger extends Agent<Env, LedgerState> {
   }
 
   async ledger(): Promise<DeskBook> {
+    // Fresh book: sweep on demand (idempotent — cursor + row_id dedup) so the
+    // desk always reads live spend, while the scheduled onSweep keeps filing
+    // between reads.
+    await this.onSweep();
     const state = await this.getState();
     const out: DeskKey[] = [];
     let totalSpend = 0, flaggedCount = 0, violationCount = 0;
@@ -229,6 +239,28 @@ type LedgerStub = ActorStub & Pick<GateLedger, "onAdopt" | "ledger">;
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
+
+    // GET /desk — the one-screen book over the actor RPC. JSON by default;
+    // ?format=html (or Accept: text/html) returns the desk UI page. This is a
+    // read over `stub.ledger()` — the actor remains the source of truth.
+    if (req.method === "GET" && (url.pathname === "/desk" || url.pathname === "/desk/")) {
+      if (!env.LEDGER) return json({ error: "LEDGER binding not configured" }, 500);
+      const instanceId = url.searchParams.get("instance") ?? env.AGENT_GATEWAY_INSTANCE_ID;
+      if (typeof instanceId !== "string" || instanceId.trim() === "") {
+        return json({ error: "instanceId is required (pass ?instance= or set AGENT_GATEWAY_INSTANCE_ID)" }, 400);
+      }
+      try {
+        const stub = env.LEDGER.idFromName(instanceId) as unknown as LedgerStub;
+        const book = await stub.ledger();
+        const wantsHtml = (req.headers.get("accept") ?? "").includes("text/html") || url.searchParams.get("format") === "html";
+        if (wantsHtml) return new Response(deskPage(book), { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+        return json(book, 200);
+      } catch (err) {
+        console.error("desk read failed:", (err as Error).message);
+        return json({ error: "desk read failed" }, 500);
+      }
+    }
+
     if (req.method !== "POST" || url.pathname !== "/adopt") return json({ error: "not found" }, 404);
     if (!env.LEDGER) return json({ error: "LEDGER binding not configured" }, 500);
     let body: { instanceId?: unknown };

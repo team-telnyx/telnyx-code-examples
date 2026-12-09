@@ -34,6 +34,7 @@ Local surface exposed by this sample:
 | Method | Route / RPC | Purpose |
 |--------|-------------|---------|
 | `POST` | `/adopt` | Ops app hands the ledger an `instanceId`; the actor is born via `env.LEDGER.idFromName(instanceId)` |
+| `GET` | `/desk` | Read-only desk book over `stub.ledger()` — JSON, or the one-page desk UI with `?format=html` |
 | `@rpc` | `ledger()` | The one-screen desk book, read through the Agent SDK stub binding |
 
 ## Architecture
@@ -102,8 +103,21 @@ key_inventory (
 | `BLOCK_TTL` | `string` | `60` | no | Grace window in seconds after a key is observed blocked; traffic inside it is not a violation (default `60`). | Set in `telnyx.toml` `[env_vars]` |
 | `DORMANT_DAYS` | `string` | `7` | no | Days without a spend row before a key is marked dormant (default `7`). | Set in `telnyx.toml` `[env_vars]` |
 | `TELNYX_API_BASE` | `string` | `https://api.telnyx.com/v2` | no | Override for the Agent Gateway REST base URL (default `https://api.telnyx.com/v2`). | — |
+| `AGENT_GATEWAY_INSTANCE_ID` | `string` | `32ce035d-3165-4031-...` | no | Default `instanceId` for `GET /desk` when `?instance=` is absent. `npm run setup` stamps it into `telnyx.toml` for you. | `npm run setup` (or the Telnyx Console) |
+| `WORKER_URL` | `string` | `https://gate-ledger-<id>.telnyxcompute.com` | no | Deployed worker root, used by `npm run setup`, `npm run driver` and `npm run desk` for the desk read and adoption. | Printed by `telnyx-edge ship` |
 
 `TELNYX_API_KEY` is read through the `SECRETS` binding (`await this.env.SECRETS.get("TELNYX_API_KEY")`) and is never written to code, logs, or the repo.
+
+> **Agent / CLI access** — provision resources programmatically with the [Telnyx CLI](https://developers.telnyx.com/development/cli):
+>
+> ```bash
+> telnyx auth login
+> telnyx-edge network list                                     # find a WireGuard Interface for the instance
+> telnyx-edge auth api-key set "$TELNYX_API_KEY"               # local auth for telnyx-edge
+> telnyx-edge secrets add TELNYX_API_KEY "$TELNYX_API_KEY"     # deploy-time secret for the worker
+> ```
+>
+> Full API discovery: [llms-full.txt](https://developers.telnyx.com/llms-full.txt) · [CLI docs](https://developers.telnyx.com/development/cli)
 
 ## Setup
 
@@ -116,14 +130,45 @@ cd telnyx-code-examples/gate-ledger
 npm install
 
 # 3. Configure secrets and env
-cp .env.example .env          # fill in TELNYX_API_KEY
+cp .env.example .env          # fill in TELNYX_API_KEY (and WORKER_URL after first deploy)
 telnyx-edge auth api-key set "$TELNYX_API_KEY"
 telnyx-edge secrets add TELNYX_API_KEY "$TELNYX_API_KEY"
 
-# 4. Generate binding types from telnyx.toml, then deploy
+# 4. Provision the demo on the live account (instance + both keys, saved to .gate-ledger-demo.json)
+npm run setup
+
+# 5. Generate binding types from telnyx.toml, deploy, adopt, and drive the demo flow
 telnyx-edge types
 telnyx-edge ship
+npm run driver
+
+# 6. Read the book — terminal or browser
+npm run desk                        # one-screen ANSI table
+npm run desk -- --watch             # live re-render every 5s
+# or open GET https://<your-worker-host>/desk?format=html for the one-page desk UI
 ```
+
+<details>
+<summary>Programmatic / CLI setup</summary>
+
+```bash
+# Install CLIs — https://developers.telnyx.com/development/cli
+go install github.com/team-telnyx/telnyx-cli/cmd/telnyx@latest
+telnyx auth login
+
+# Provision a WireGuard Interface (recurring charge) and an Agent Gateway instance
+telnyx network interfaces list
+telnyx agent-gateways create --name gate-ledger-demo --wireguard-interface-id <iface-uuid>
+telnyx agent-gateways keys create --gateway-id <gateway-id> --name support --max-budget 0.02 --budget-resets-every 30d
+telnyx agent-gateways keys create --gateway-id <gateway-id> --name staging --max-budget 0.02 --budget-resets-every 30d
+telnyx agent-gateways keys patch --gateway-id <gateway-id> --key-id <staging-key-id> --blocked true
+```
+
+For full API discovery, point your agent at [`llms-full.txt`](https://developers.telnyx.com/llms-full.txt).
+
+</details>
+
+`npm run setup` is the provisioning step: it reuses the account's first provisioned WireGuard Interface (never creates one — interfaces carry a recurring charge), creates a fresh Agent Gateway instance (fresh so budget enforcement is active — instances created before 2026‑10‑29 do not enforce), issues the two keys, blocks `staging` via `PATCH /keys/{key_id}`, saves everything to `.gate-ledger-demo.json` (gitignored — key values are shown in the create response only), stamps `AGENT_GATEWAY_INSTANCE_ID` into `telnyx.toml`, and adopts the ledger when `WORKER_URL` is set.
 
 `telnyx.toml` declares the actor binding, the SQL database, and the secret:
 
@@ -148,7 +193,10 @@ SWEEP_EVERY  = "3600"
 WARN_PCT     = "80"
 BLOCK_TTL    = "60"
 DORMANT_DAYS = "7"
+# AGENT_GATEWAY_INSTANCE_ID is stamped here by `npm run setup`
 ```
+
+`npm run setup` also rewrites the `LEDGER_DB` id when you set `SQLDB_NAMESPACE_ID` in `.env` — otherwise leave the placeholder and set the namespace id in the console (or via the CLI) before deploying.
 
 **Adopt the ledger** (this is the "ops app" in the demo flow — a thin route, not a separate service):
 
@@ -162,12 +210,15 @@ curl -X POST https://<your-worker-host>/adopt \
 **Read the desk book:**
 
 ```bash
-npm run desk
+npm run desk                  # one-screen ANSI table in the terminal
+npm run desk -- --watch       # re-render every 5s (Ctrl+C to stop)
+curl https://<your-worker-host>/desk            # JSON book
+# or open https://<your-worker-host>/desk?format=html — the one-page desk UI
 ```
 
-The desk CLI connects through the Agent SDK stub binding (`env.LEDGER.idFromName(instanceId)` → `agent.stub.ledger()`) and prints per-key month-to-date spend vs `max_budget` (and % of budget), flagged states (80% warning, `budget_exceeded`), blocked keys and post-grace violations, dormant flags, and the current sweep cursor.
+The desk reads the same book everywhere: `GET /desk` on the worker calls `stub.ledger()` over the Agent SDK stub binding (the `@rpc` read), and `npm run desk` renders that JSON as an ANSI table while the browser page renders it as a one-page dashboard-style panel — budget bars, flags, and the violation banner, auto-refreshing every 15s. The actor remains the single source of truth; both surfaces are read-only.
 
-**Demo vs live:** the sample is read-only against the gateway by default — two GETs and nothing else. Blocking a key or changing a budget is a deliberate `PATCH` you issue yourself (or that the setup script issues). The setup script provisions a real Agent Gateway instance with a `support` key (small `max_budget`) and a `staging` key, then a driver generates real traffic until the support key crosses `WARN_PCT` and the gateway refuses with `422 budget_exceeded`. If a signal cannot be produced live (for example, the gateway edge-rejects blocked calls before they reach the spend log), the setup script seeds that single row and says so. See `GUIDE.md` for the full demo/live walkthrough.
+**Demo vs live:** every signal in this sample is produced live. The ledger is read-only against the gateway — two GETs and nothing else; blocking a key or changing a budget is a deliberate `PATCH` the setup script issues once. `npm run setup` provisions a real Agent Gateway instance with a `support` key (small `max_budget`) and a `staging` key (blocked via `PATCH`), then `npm run driver` generates real completions until the support key crosses `WARN_PCT`, keeps going until the gateway refuses with `422 budget_exceeded`, waits out `BLOCK_TTL`, and makes exactly one call with the blocked staging key — which the gateway refuses, proving the hold sticks. No rows are seeded anywhere: the book fills from the gateway's own spend logs. See `GUIDE.md` for the full demo/live walkthrough.
 
 ## API Reference
 
@@ -191,13 +242,58 @@ The only HTTP route on the worker. It never touches the actor's internals direct
 | `404` | `{ "error": "not found" }` | Any other method/path |
 | `500` | `{ "error": "adopt failed" }` | Gateway call failed or `LEDGER` binding missing (details logged, never returned) |
 
+### `GET /desk`
+
+The desk read. Resolves the ledger actor by `instanceId` (`?instance=` query param, else the `AGENT_GATEWAY_INSTANCE_ID` env var) and calls `stub.ledger()` — the same `@rpc` read the desk CLI renders. Each read first runs an on-demand sweep, so the book reflects live spend.
+
+**Query parameters**
+
+| Param | Default | Meaning |
+|-------|---------|---------|
+| `instance` | `AGENT_GATEWAY_INSTANCE_ID` env var | Which gateway instance's ledger to read |
+| `format` | `json` | `json` returns the `DeskBook`; `html` (or an `Accept: text/html` header) returns the one-page desk UI |
+
+**Responses**
+
+| Status | Body | Meaning |
+|--------|------|---------|
+| `200` (JSON) | `DeskBook` — see below | The one-screen book |
+| `200` (HTML) | `text/html` | The one-page desk UI, auto-refreshing every 15s |
+| `400` | `{ "error": "instanceId is required ..." }` | No `instance` param and no `AGENT_GATEWAY_INSTANCE_ID` |
+| `500` | `{ "error": "LEDGER binding not configured" }` / `{ "error": "desk read failed" }` | Binding missing, or the RPC/`ledger()` call failed (details logged, never returned) |
+
+**`DeskBook` shape**
+
+```json
+{
+  "instanceId": "32ce035d-3165-4031-b1a7-a7c0c259590a",
+  "adoptedAt": "2026-12-09T08:00:00.000Z",
+  "sweepCount": 14,
+  "cursors": { "spendLogs": "2026-12-09T09:58:21.000Z" },
+  "keys": [
+    {
+      "keyId": "kk_01J...",
+      "name": "support",
+      "maxBudget": 0.02,
+      "budgetResetsAt": "2027-01-08T08:00:00.000Z",
+      "blocked": false,
+      "spendUsd": 0.0161,
+      "pctOfBudget": 80.5,
+      "flags": { "warn": true, "budgetExceeded": false, "dormant": false },
+      "violation": null
+    }
+  ],
+  "totals": { "spendUsd": 0.0161, "keys": 1, "flagged": 1, "violations": 0 }
+}
+```
+
 ### Actor methods (`GateLedger`)
 
 | Method | Trigger | Behaviour |
 |--------|---------|-----------|
 | `onAdopt(instanceId)` | `POST /adopt` via stub | Creates the SQL schema, files one `key_inventory` row per key from `GET /keys`, records `blockedAt` for already-blocked keys, arms `schedule(SWEEP_EVERY, "onSweep", {id: "sweep:<instanceId>"})`. Idempotent. |
 | `onSweep()` | `schedule()` | **Re-arms the schedule first** so a mid-sweep kill still leaves a pending sweep, refreshes the inventory, pages `GET /spend_logs` from the cursor to now (100 rows/page), files each row deduped on `row_id`, advances the cursor, then runs the three checks. |
-| `onBudgetCheck()` | end of sweep | Sums month-to-date spend per key (period start = `budget_resets_at` minus one month). Flags `warn:<key>:<period>` at `WARN_PCT`, `exceeded:<key>:<period>` at/over budget or on a `failure` row at/above `WARN_PCT`. Idempotent on the period key. |
+| `onBudgetCheck()` | end of sweep | Sums month-to-date spend per key (period start = `budget_resets_at` minus one month). Flags `warn:<key>:<period>` at `WARN_PCT`, `exceeded:<key>:<period>` once spend reaches `max_budget` (the request that crosses a budget completes; the next is refused with `422 budget_exceeded`). Idempotent on the period key. |
 | `onBlockedHit()` | end of sweep | For each blocked key with a recorded `blockedAt`, looks for any spend row with `started_at > blockedAt + BLOCK_TTL`. Raises exactly one violation per key. Traffic inside the grace window is ignored. |
 | `onHousekeep()` | end of sweep | Marks keys with no spend row in `DORMANT_DAYS` as dormant. |
 | `ledger()` | `@rpc` via stub | Returns the `DeskBook`: per-key spend, `pctOfBudget`, flags, violation, plus `sweepCount`, `cursors.spendLogs`, and totals. |
@@ -222,17 +318,26 @@ The only HTTP route on the worker. It never touches the actor's internals direct
 | `Agent Gateway ... -> 404` | Wrong `instanceId` | Re-check the id passed to `/adopt`; the actor is keyed on it forever |
 | Sweep files 0 rows forever | Cursor already past the window, or no traffic yet | Generate traffic; the first sweep starts at `now - 24h` when no cursor exists |
 | 80% warning never fires | `max_budget` is null/0 on the key, or spend is under `WARN_PCT` | Set a budget on the key via `PATCH`; lower `WARN_PCT` for testing |
-| `budget_exceeded` never marked | No `failure` row at/above `WARN_PCT` in the current period | Drive real traffic past the budget so the gateway returns `422` |
+| `budget_exceeded` never marked | Spend has not reached `max_budget` in the current period | Drive real traffic past the budget (`npm run driver`); the flag comes from filed spend, so the sweep must see spend ≥ budget |
 | Blocked-key violation never fires | Traffic arrived inside `BLOCK_TTL`, or `blockedAt` was never observed | Wait past the grace window, then send one call; the sweep records `blockedAt` the first time it sees `blocked: true` |
+| Driver exits with "max-calls without a 422" | Budget too large for the demo, or the instance predates 2026‑10‑29 (enforcement off) | Lower `SUPPORT_BUDGET_USD` (setup default `$0.02`), raise `--max-tokens`, or provision a fresh instance (setup creates new ones) |
+| `npm run desk` prints "no desk route" | Wrong `WORKER_URL`, or the worker is not the gate-ledger function | Point `WORKER_URL` at the URL `telnyx-edge ship` printed, then re-run |
+| `GET /desk` returns `instanceId is required` | No `?instance=` param and no `AGENT_GATEWAY_INSTANCE_ID` env var | Re-run `npm run setup` (stamps the id into `telnyx.toml`), or pass `?instance=<id>` |
 | Duplicate spend rows | Should not happen — `row_id` is the primary key and inserts use `INSERT OR IGNORE` | Verify the gateway log `id` is stable across pages |
 | Sweep stops after a restart | Schedule was cancelled or never armed | `onSweep()` re-arms the schedule before doing any work; re-adopt if the actor state was wiped |
 | `npm run desk` prints nothing | Actor not adopted yet | `POST /adopt` first, then re-run the desk |
 
 ## Agent Discovery
 
-- Agent signup and onboarding: [telnyx.com/agent-signup.md](https://telnyx.com/agent-signup.md)
-- Telnyx AI examples and agent tooling: [github.com/team-telnyx/ai](https://github.com/team-telnyx/ai)
-- Machine-readable index for agents: [llms.txt](https://developers.telnyx.com/llms.txt)
+This example is part of the [Telnyx Code Examples](https://github.com/team-telnyx/telnyx-code-examples) catalog.
+
+- **Agent signup**: [telnyx.com/agent-signup.md](https://telnyx.com/agent-signup.md) — automated account provisioning via agent mail; get an API key with no human intervention
+- **Agent CLI**: [github.com/team-telnyx/ai/tree/main/cli](https://github.com/team-telnyx/ai/tree/main/cli) — composite commands for agents ([commands reference](https://github.com/team-telnyx/ai/tree/main/cli/src/commands))
+- **Agent skills**: [github.com/team-telnyx/ai/tree/main/skills](https://github.com/team-telnyx/ai/tree/main/skills)
+- **Telnyx AI repo**: [github.com/team-telnyx/ai](https://github.com/team-telnyx/ai)
+- **LLM-optimized docs**: [`llms-full.txt`](https://developers.telnyx.com/llms-full.txt)
+- **Example index**: [`llms.txt`](https://raw.githubusercontent.com/team-telnyx/telnyx-code-examples/main/llms.txt)
+- **Telnyx CLI (human)**: [developers.telnyx.com/development/cli](https://developers.telnyx.com/development/cli) — `go install github.com/team-telnyx/telnyx-cli/cmd/telnyx@latest`
 
 ## Related Examples
 
