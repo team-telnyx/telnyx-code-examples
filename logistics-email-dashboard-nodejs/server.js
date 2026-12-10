@@ -30,6 +30,28 @@ let INBOX_ADDRESS = "";
 const PORT = Number(process.env.PORT || 3000);
 const DEMO_MODE = (process.env.DEMO_MODE || "true").toLowerCase() === "true";
 const API = "https://api.telnyx.com/v2";
+// How long the poller keeps asking Telnyx about a message after it was created. Delivered messages stay in
+// the window so opens and clicks that arrive after delivery are still fetched.
+const POLL_WINDOW_HOURS = Number(process.env.POLL_WINDOW_HOURS || 24);
+
+// Send one batch with a stable Idempotency-Key: created once per logical batch and reused on a retry, so a
+// network failure cannot send the batch twice (Telnyx replays the first result for the same key and body).
+async function sendTelnyxBatch(messages, idempotencyKey = crypto.randomUUID()) {
+  const body = JSON.stringify({ messages });
+  const headers = {
+    Authorization: `Bearer ${TELNYX_API_KEY}`,
+    "Content-Type": "application/json",
+    "Idempotency-Key": idempotencyKey,
+  };
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fetch(`${API}/email_messages/batch`, { method: "POST", headers, body });
+    } catch (err) {
+      if (attempt >= 2) throw err;
+      log.warn("email", `Batch send failed (${err.message}); retrying once with the same Idempotency-Key`);
+    }
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Logger — consistent tagged output with levels
@@ -393,16 +415,7 @@ app.post("/api/live/send", async (req, res) => {
   }));
 
   try {
-    const batchId = crypto.randomUUID();
-    const response = await fetch(`${API}/email_messages/batch`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${TELNYX_API_KEY}`,
-        "Content-Type": "application/json",
-        "Idempotency-Key": batchId,
-      },
-      body: JSON.stringify({ messages }),
-    });
+    const response = await sendTelnyxBatch(messages);
 
     const rawText = await response.text();
     let body;
@@ -487,7 +500,7 @@ app.get("/api/dashboard", (req, res) => {
   // By notification type
   const byType = db.prepare(`
     SELECT e.notification_type,
-           COUNT(e.id) as sent,
+           COUNT(DISTINCT e.id) as sent,
            SUM(CASE WHEN ev.event_type = 'delivered' THEN 1 ELSE 0 END) as delivered,
            SUM(CASE WHEN ev.event_type = 'opened' THEN 1 ELSE 0 END) as opened,
            SUM(CASE WHEN ev.event_type = 'clicked' THEN 1 ELSE 0 END) as clicked
@@ -501,7 +514,7 @@ app.get("/api/dashboard", (req, res) => {
   const byCarrier = db.prepare(`
     SELECT s.carrier,
            COUNT(DISTINCT s.id) as shipments,
-           COUNT(e.id) as emails_sent,
+           COUNT(DISTINCT e.id) as emails_sent,
            SUM(CASE WHEN ev.event_type = 'delivered' THEN 1 ELSE 0 END) as delivered
     FROM shipments s
     LEFT JOIN emails e ON e.shipment_id = s.id
@@ -808,16 +821,7 @@ app.post("/api/send", async (req, res) => {
   }));
 
   try {
-    const batchId = crypto.randomUUID();
-    const response = await fetch(`${API}/email_messages/batch`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${TELNYX_API_KEY}`,
-        "Content-Type": "application/json",
-        "Idempotency-Key": batchId,
-      },
-      body: JSON.stringify({ messages }),
-    });
+    const response = await sendTelnyxBatch(messages);
 
     const rawText = await response.text();
     let body;
@@ -892,8 +896,13 @@ app.post("/webhooks/email", (req, res) => {
 async function pollMessageStatuses() {
   if (!TELNYX_API_KEY) return;
   try {
+    // Terminal states leave the window; delivered messages stay for POLL_WINDOW_HOURS so later opens and clicks arrive.
     const pending = db.prepare(
-      "SELECT id, telnyx_message_id, shipment_id, notification_type, status FROM emails WHERE telnyx_message_id IS NOT NULL AND status NOT IN ('delivered','bounced','failed','complained') LIMIT 50"
+      `SELECT id, telnyx_message_id, shipment_id, notification_type, status FROM emails
+       WHERE telnyx_message_id IS NOT NULL
+         AND status NOT IN ('bounced','failed','complained')
+         AND created_at >= datetime('now', '-${POLL_WINDOW_HOURS} hours')
+       ORDER BY created_at DESC LIMIT 50`
     ).all();
 
     if (pending.length === 0) return;
