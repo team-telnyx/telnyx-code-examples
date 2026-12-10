@@ -76,6 +76,7 @@
 - [Hold Music with Python and Flask](https://raw.githubusercontent.com/team-telnyx/telnyx-code-examples/main/hold-music-python/README.md)
 - [Hold Music with Ruby and Sinatra](https://raw.githubusercontent.com/team-telnyx/telnyx-code-examples/main/hold-music-ruby/README.md)
 - [Hotel Guest Services Line](https://raw.githubusercontent.com/team-telnyx/telnyx-code-examples/main/hotel-guest-services-python/README.md): Inbound voice and SMS guest services for hotels. Voice calls are handled by a Telnyx AI Assistant, while SMS requests are categorized and tracked by the Flask app.
+- [Hotel Pay over Voice with Node.js](https://raw.githubusercontent.com/team-telnyx/telnyx-code-examples/main/hotel-pay-over-voice-nodejs/README.md)
 - [KV-Backed Rate Limiter](https://raw.githubusercontent.com/team-telnyx/telnyx-code-examples/main/kv-backed-rate-limiter/README.md)
 - [Live Podcast Call-In Show](https://raw.githubusercontent.com/team-telnyx/telnyx-code-examples/main/live-podcast-call-in-python/README.md): Hosts on a conference call, listeners call in. AI screens callers via STT, queues approved ones, generates real-time fact-checks for the host, TTS announces topics.
 - [Make Outbound Phone Call](https://raw.githubusercontent.com/team-telnyx/telnyx-code-examples/main/make-outbound-phone-call-csharp/README.md): Place an outbound phone call with the Telnyx Call Control API using C# and ASP.NET.
