@@ -1,0 +1,14 @@
+{
+  "name": "telnyx-hotel-pay-over-voice-example",
+  "version": "1.0.0",
+  "description": "Hotel reservation assistant using the Telnyx AI Assistant Pay tool",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --check server.js"
+  },
+  "dependencies": {
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1"
+  }
+}
