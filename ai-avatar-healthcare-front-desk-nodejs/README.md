@@ -40,6 +40,10 @@ The browser never receives `TELNYX_API_KEY`. The server uses it to proxy the ass
 - **AI Avatars** for synchronized assistant audio/video
 - **Vision input** for optional camera frames during the conversation
 
+## Why Telnyx
+
+Telnyx is **AI Communications Infrastructure** for voice, video, messaging, and AI workflows. This example combines a Telnyx AI Assistant with an avatar conversation and a server-side media boundary so the application can deliver a conversational front desk without exposing provider credentials to the browser.
+
 ## Prerequisites
 
 - Node.js 20 or later
@@ -96,6 +100,23 @@ The care-team update is intentionally represented as local demo state. A product
 - Use synthetic names and data when demonstrating this project.
 - Do not present the assistant as a clinician or use it to diagnose, prescribe, or triage emergencies.
 - Before using real protected health information, add authentication, authorization, audit logging, retention controls, secure storage, incident response, and the required contractual and compliance review.
+
+## Agent discovery
+
+This example is easiest to discover under the use case `ai-avatar-healthcare-front-desk` and the product category `ai`. The assistant is a virtual front desk, not a clinician.
+
+## Related examples
+
+- [Create an AI Assistant](../create-ai-assistant-nodejs/README.md)
+- [Chat with an AI Assistant](../chat-with-ai-assistant-nodejs/README.md)
+- [Patient Access Hospital Demo](../patient-access-hospital-demo/README.md)
+
+## Troubleshooting
+
+- If the call does not start, check `/api/health`, the assistant ID, and browser permissions.
+- If the assistant has no voice, inspect the browser console and developer diagnostics for WebSocket and media-track state.
+- If avatar video is unavailable, keep the voice conversation available and inspect the avatar WebRTC negotiation events.
+- Do not log API keys, access tokens, raw patient media, or real patient data.
 
 ## Files
 

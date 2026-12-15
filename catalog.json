@@ -5459,6 +5459,15 @@
       "language": "nodejs",
       "framework": "express",
       "url": "https://github.com/team-telnyx/telnyx-code-examples/tree/main/hotel-pay-over-voice-nodejs"
+    },
+    {
+      "folder": "ai-avatar-healthcare-front-desk-nodejs",
+      "title": "AI Avatar Healthcare Front Desk",
+      "description": "Browser-based Telnyx AI Assistant demo with live avatar video, optional camera vision, and a synthetic care-team handoff.",
+      "product": "ai",
+      "language": "nodejs",
+      "framework": "nodejs",
+      "url": "https://github.com/team-telnyx/telnyx-code-examples/tree/main/ai-avatar-healthcare-front-desk-nodejs"
     }
   ]
 }
