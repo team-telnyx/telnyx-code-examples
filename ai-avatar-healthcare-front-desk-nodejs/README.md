@@ -99,7 +99,7 @@ The care-team update is intentionally represented as local demo state. A product
 
 ## Files
 
-- `server.mjs` — static server and server-side WebSocket proxy
+- `server.js` — static server and server-side WebSocket proxy
 - `public/index.html` — Northstar Clinic portal, call UI, camera/vision flow, and demo handoff state
 - `.env.example` — names of required local environment variables without secrets
 - `GUIDE.md` — walkthrough of the implementation and demo flow
