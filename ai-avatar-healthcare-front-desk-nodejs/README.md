@@ -107,9 +107,9 @@ This example is easiest to discover under the use case `ai-avatar-healthcare-fro
 
 ## Related examples
 
-- [Create an AI Assistant](../create-ai-assistant-nodejs/README.md)
-- [Chat with an AI Assistant](../chat-with-ai-assistant-nodejs/README.md)
-- [Patient Access Hospital Demo](../patient-access-hospital-demo/README.md)
+- [Create an AI Assistant](https://raw.githubusercontent.com/team-telnyx/telnyx-code-examples/main/create-ai-assistant-nodejs/README.md)
+- [Chat with an AI Assistant](https://raw.githubusercontent.com/team-telnyx/telnyx-code-examples/main/chat-with-ai-assistant-nodejs/README.md)
+- [Patient Access Hospital Demo](https://raw.githubusercontent.com/team-telnyx/telnyx-code-examples/main/patient-access-hospital-demo/README.md)
 
 ## Troubleshooting
 
