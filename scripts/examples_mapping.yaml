@@ -3717,3 +3717,9 @@ examples:
     language: nodejs
     framework: express
     folder: hotel-pay-over-voice-nodejs
+
+  - product: ai
+    use_case: ai-avatar-healthcare-front-desk
+    language: nodejs
+    framework: nodejs
+    folder: ai-avatar-healthcare-front-desk-nodejs

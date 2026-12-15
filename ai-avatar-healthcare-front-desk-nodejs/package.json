@@ -1,0 +1,14 @@
+{
+  "name": "ai-avatar-healthcare-front-desk",
+  "description": "Browser-based Telnyx AI avatar front desk demo with voice, vision, and care-team handoff.",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env server.js",
+    "start": "node --env-file-if-exists=.env server.js"
+  },
+  "dependencies": {
+    "ws": "^8.23.2"
+  }
+}
