@@ -3379,6 +3379,12 @@ examples:
     framework: express
     folder: logistics-email-dashboard-nodejs
 
+  - product: email
+    use_case: email-sandbox-testing
+    language: nodejs
+    framework: express
+    folder: email-sandbox-testing-nodejs
+
   - product: sms
     use_case: audio-transcribe-summarize-sms
     language: nodejs

@@ -1,0 +1,14 @@
+{
+  "name": "email-sandbox-testing-nodejs",
+  "version": "1.0.0",
+  "description": "Test email failure scenarios with deterministic @test.telnyx.com addresses — no real emails, no billing, no reputation impact",
+  "type": "module",
+  "engines": { "node": ">=22.0.0" },
+  "scripts": {
+    "start": "node server.js",
+    "check": "node --check server.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0"
+  }
+}
