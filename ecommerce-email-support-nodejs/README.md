@@ -148,6 +148,8 @@ curl -X POST http://localhost:3000/api/demo/trigger \
 }
 ```
 
+The agent then works the ticket on the scenario's scripted sequence: no API key, no AI Inference call and no email sent. Read its tool calls with `curl http://localhost:3000/api/tickets/1`. Demo tickets stay out of the dashboard list, which shows Live Mode tickets.
+
 ## Troubleshooting
 
 - **Dashboard shows no updates after clicking a scenario**: Check the browser console for SSE connection errors. The `/stream` endpoint must be reachable.

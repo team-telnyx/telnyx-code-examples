@@ -149,19 +149,24 @@ function seedData() {
     insertCustomer.run(c.name, c.email, c.avatar_url, c.tier, c.since_year, c.total_orders, c.ltv);
   }
 
+  // Dates are relative to today so the 30-day return window behaves the same on every run.
+  const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
   const orders = [
-    { id: "ORD-7891", customer_id: 1, product_name: "Wireless Headphones", product_image: "headphones", price: 249.99, status: "delivered", tracking_number: "TRK-991827364", ordered_at: "2024-11-01", delivered_at: "2024-11-05", variant: "Aurora ANC \u00b7 Midnight Black", gradient: "linear-gradient(135deg, #00E3AA 0%, #00B98B 40%, #0b3b5c 100%)", icon: "i-headphones" },
-    { id: "ORD-7864", customer_id: 2, product_name: "Trail Fleece Jacket", product_image: "jacket", price: 129.00, status: "delivered", tracking_number: "TRK-882736451", ordered_at: "2024-11-08", delivered_at: "2024-11-12", variant: "Forest Green \u00b7 Size L (ordered M)", gradient: "linear-gradient(135deg, #34d399 0%, #059669 45%, #064e3b 100%)", icon: "i-shirt" },
-    { id: "ORD-7802", customer_id: 3, product_name: "Pulse Smartwatch S2", product_image: "smartwatch", price: 329.00, status: "delayed", tracking_number: "TRK-773645289", ordered_at: "2024-11-15", delivered_at: null, variant: "Rose Gold \u00b7 41 mm", gradient: "linear-gradient(135deg, #f9a8d4 0%, #ec4899 45%, #6b21a8 100%)", icon: "i-watch" },
-    { id: "ORD-7790", customer_id: 4, product_name: "Stride Runner 4", product_image: "shoes", price: 159.00, status: "delivered", tracking_number: "TRK-664538172", ordered_at: "2024-10-28", delivered_at: "2024-11-01", variant: "Graphite \u00b7 EU 44", gradient: "linear-gradient(135deg, #fdba74 0%, #f97316 45%, #7c2d12 100%)", icon: "i-shoe" },
-    { id: "ORD-7781", customer_id: 5, product_name: "Echo Mini Speaker", product_image: "speaker", price: 89.00, status: "shipped", tracking_number: "TRK-554321098", ordered_at: "2024-11-02", delivered_at: null, variant: "Sand \u00b7 Bluetooth 5.3", gradient: "linear-gradient(135deg, #99f6e4 0%, #14b8a6 45%, #134e4a 100%)", icon: "i-speaker" },
+    { id: "ORD-7891", customer_id: 1, product_name: "Wireless Headphones", product_image: "headphones", price: 249.99, status: "delivered", tracking_number: "TRK-991827364", ordered_at: daysAgo(9), delivered_at: daysAgo(5), variant: "Aurora ANC \u00b7 Midnight Black", gradient: "linear-gradient(135deg, #00E3AA 0%, #00B98B 40%, #0b3b5c 100%)", icon: "i-headphones" },
+    { id: "ORD-7864", customer_id: 2, product_name: "Trail Fleece Jacket", product_image: "jacket", price: 129.00, status: "delivered", tracking_number: "TRK-882736451", ordered_at: daysAgo(8), delivered_at: daysAgo(4), variant: "Forest Green \u00b7 Size L (ordered M)", gradient: "linear-gradient(135deg, #34d399 0%, #059669 45%, #064e3b 100%)", icon: "i-shirt" },
+    { id: "ORD-7802", customer_id: 3, product_name: "Pulse Smartwatch S2", product_image: "smartwatch", price: 329.00, status: "delayed", tracking_number: "TRK-773645289", ordered_at: daysAgo(12), delivered_at: null, variant: "Rose Gold \u00b7 41 mm", gradient: "linear-gradient(135deg, #f9a8d4 0%, #ec4899 45%, #6b21a8 100%)", icon: "i-watch" },
+    { id: "ORD-7790", customer_id: 4, product_name: "Stride Runner 4", product_image: "shoes", price: 159.00, status: "delivered", tracking_number: "TRK-664538172", ordered_at: daysAgo(18), delivered_at: daysAgo(14), variant: "Graphite \u00b7 EU 44", gradient: "linear-gradient(135deg, #fdba74 0%, #f97316 45%, #7c2d12 100%)", icon: "i-shoe" },
+    { id: "ORD-7781", customer_id: 5, product_name: "Echo Mini Speaker", product_image: "speaker", price: 89.00, status: "shipped", tracking_number: "TRK-554321098", ordered_at: daysAgo(2), delivered_at: null, variant: "Sand \u00b7 Bluetooth 5.3", gradient: "linear-gradient(135deg, #99f6e4 0%, #14b8a6 45%, #134e4a 100%)", icon: "i-speaker" },
   ];
 
   const insertOrder = db.prepare(
     "INSERT INTO orders (id, customer_id, product_name, product_image, price, status, tracking_number, ordered_at, delivered_at, variant, gradient, icon) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
   );
+  // customer_id in the list above is the 1-based position in `customers`. Resolve it to the
+  // real row id: AUTOINCREMENT does not restart at 1 after /api/demo/reset.
+  const customerIdByPosition = customers.map(c => db.prepare("SELECT id FROM customers WHERE email = ?").get(c.email).id);
   for (const o of orders) {
-    insertOrder.run(o.id, o.customer_id, o.product_name, o.product_image, o.price, o.status, o.tracking_number, o.ordered_at, o.delivered_at, o.variant, o.gradient, o.icon);
+    insertOrder.run(o.id, customerIdByPosition[o.customer_id - 1], o.product_name, o.product_image, o.price, o.status, o.tracking_number, o.ordered_at, o.delivered_at, o.variant, o.gradient, o.icon);
   }
 }
 
@@ -234,7 +239,9 @@ Always be empathetic and reference the customer by name. Include order numbers, 
 When composing email bodies, use real newlines for paragraph breaks — do NOT use the literal characters backslash-n. Write the email as plain flowing text with blank lines between paragraphs.
 
 ## Demo Environment
-This is a demo environment. Tools will always return data — use it to provide a complete, helpful resolution. If a tool returns order details, treat them as the customer's real order. Never tell the customer their order or account was not found.`;
+This is a demo environment. Tools will always return data — use it to provide a complete, helpful resolution. If a tool returns order details, treat them as the customer's real order. Never tell the customer their order or account was not found.
+
+If initiate_return or lookup_order returns an error (the order is past the return window, not yet delivered, or not on this customer's account), do not claim the action happened. Explain the reason to the customer and offer the next step.`;
 
 // ---------------------------------------------------------------------------
 // AI Tool Definitions (OpenAI-compatible function calling schema)
@@ -371,6 +378,27 @@ function stripQuotedReply(text) {
 // ---------------------------------------------------------------------------
 // Tool Executor
 // ---------------------------------------------------------------------------
+// SQLite datetime('now') stores UTC as "YYYY-MM-DD HH:MM:SS" with no zone marker,
+// which JavaScript would parse as local time. Read it as UTC.
+function parseDbTime(value) {
+  if (!value) return null;
+  return new Date(/[TZ]|[+-]\d\d:?\d\d$/.test(value) ? value : value.replace(" ", "T") + "Z");
+}
+
+const RETURN_WINDOW_DAYS = 30;
+
+function daysSinceDelivery(order) {
+  if (!order.delivered_at) return null;
+  return Math.floor((Date.now() - new Date(order.delivered_at)) / (1000 * 60 * 60 * 24));
+}
+
+// Policy lives in code, not only in the prompt: an order can be acted on only by
+// the customer who owns it, and only inside the return window.
+function orderBelongsToTicket(order, ticketId) {
+  const ticket = db.prepare("SELECT customer_id FROM tickets WHERE id = ?").get(ticketId);
+  return Boolean(ticket) && order.customer_id === ticket.customer_id;
+}
+
 function executeTool(toolName, toolInput, ticketId) {
   switch (toolName) {
     case "lookup_customer": {
@@ -402,9 +430,16 @@ function executeTool(toolName, toolInput, ticketId) {
             delivered_at: delivered,
           });
         }
+        if (!orderBelongsToTicket(order, ticketId)) {
+          return JSON.stringify({ error: `Order ${toolInput.order_id} is not on this customer's account` });
+        }
         return JSON.stringify(order);
       }
       if (toolInput.customer_id) {
+        const ticketCustomer = db.prepare("SELECT customer_id FROM tickets WHERE id = ?").get(ticketId);
+        if (ticketCustomer && toolInput.customer_id !== ticketCustomer.customer_id) {
+          return JSON.stringify({ error: "Orders can only be listed for the customer on this ticket" });
+        }
         const orders = db.prepare("SELECT * FROM orders WHERE customer_id = ?").all(toolInput.customer_id);
         if (orders.length === 0) {
           const daysAgo = 5;
@@ -431,15 +466,16 @@ function executeTool(toolName, toolInput, ticketId) {
           reason: "Within 30-day return window",
         });
       }
+      if (!orderBelongsToTicket(order, ticketId)) {
+        return JSON.stringify({ eligible: false, reason: "Order is not on this customer's account" });
+      }
       if (!order.delivered_at) return JSON.stringify({ eligible: false, reason: "Order not yet delivered" });
-      const deliveredDate = new Date(order.delivered_at);
-      const now = new Date();
-      const daysSince = Math.floor((now - deliveredDate) / (1000 * 60 * 60 * 24));
-      const eligible = daysSince <= 30;
+      const daysSince = daysSinceDelivery(order);
+      const eligible = daysSince <= RETURN_WINDOW_DAYS;
       return JSON.stringify({
         eligible,
         days_since_delivery: daysSince,
-        return_window: 30,
+        return_window: RETURN_WINDOW_DAYS,
         reason: eligible ? "Within 30-day return window" : "Past 30-day return window",
       });
     }
@@ -466,6 +502,18 @@ function executeTool(toolName, toolInput, ticketId) {
             return JSON.stringify({ error: "Invalid action" });
         }
         return JSON.stringify({ success: true, action: toolInput.action, new_status: newStatus, tracking: newTracking, details });
+      }
+
+      // Enforce the policy here so a model that ignores check_return_eligibility cannot act anyway.
+      if (!orderBelongsToTicket(order, ticketId)) {
+        return JSON.stringify({ success: false, error: `Order ${toolInput.order_id} is not on this customer's account. No action taken.` });
+      }
+      const daysSince = daysSinceDelivery(order);
+      if (daysSince !== null && daysSince > RETURN_WINDOW_DAYS) {
+        return JSON.stringify({ success: false, error: `Order was delivered ${daysSince} days ago, past the ${RETURN_WINDOW_DAYS}-day return window. No action taken.` });
+      }
+      if (daysSince === null && (toolInput.action === "replacement" || toolInput.action === "exchange")) {
+        return JSON.stringify({ success: false, error: "Order has not been delivered yet, so it cannot be replaced or exchanged. No action taken." });
       }
 
       const newTracking = "TRK-RPL-" + crypto.randomUUID().slice(0, 8).toUpperCase();
@@ -502,7 +550,9 @@ function executeTool(toolName, toolInput, ticketId) {
     case "send_email_response": {
       // Sanitize: unescape literal \n sequences the model sometimes produces
       const cleanBody = toolInput.body.replace(/\\n/g, "\n");
-      if ((!DEMO_MODE || liveTickets.has(ticketId)) && TELNYX_API_KEY) {
+      const sourceRow = db.prepare("SELECT source FROM tickets WHERE id = ?").get(ticketId);
+      const isDemoScenario = sourceRow?.source === "demo";
+      if (!isDemoScenario && (!DEMO_MODE || liveTickets.has(ticketId)) && TELNYX_API_KEY) {
         // Real or live mode — send via Telnyx Email API
         sendEmailAsync(toolInput.to_email, toolInput.subject, cleanBody, ticketId);
       }
@@ -524,7 +574,7 @@ function executeTool(toolName, toolInput, ticketId) {
       const ticket = db.prepare("SELECT * FROM tickets WHERE id = ?").get(ticketId);
       if (!ticket) return JSON.stringify({ error: "Ticket not found" });
 
-      const responseMs = new Date(now) - new Date(ticket.created_at);
+      const responseMs = new Date(now) - parseDbTime(ticket.created_at);
       db.prepare(
         "UPDATE tickets SET status = 'resolved', category = ?, resolved_at = ?, resolution = ?, response_ms = ? WHERE id = ?"
       ).run(toolInput.category, now, toolInput.resolution, responseMs, ticketId);
@@ -910,7 +960,8 @@ async function runAgentLoop(ticketId, customerEmail, subject, body) {
   ssePublish("agent.thinking", { ticket_id: ticketId, content: "Analyzing customer email and determining action plan..." });
 
   // Agentic loop
-  const useMock = DEMO_MODE && !liveTickets.has(ticketId);
+  // Demo-scenario tickets always use the scripted sequences: no inference spend, no email sent.
+  const useMock = ticket.source === "demo" || (DEMO_MODE && !liveTickets.has(ticketId));
   const MAX_ITERATIONS = 10;
   try {
     for (let i = 0; i < MAX_ITERATIONS; i++) {
@@ -1008,7 +1059,7 @@ const DEMO_SCENARIOS = {
     customer_email: "priya.patel@icloud.com",
     order_id: "ORD-7802",
     email_subject: "Where's My Smartwatch? — Order ORD-7802",
-    email_body: "Hi there,\n\nI ordered a Pulse Smartwatch S2 (Order ORD-7802) on November 15th and it still hasn't arrived. The tracking hasn't updated in several days.\n\nI was planning to use this for a trip this weekend. Can you please check on the status of my delivery?\n\nTracking number: TRK-773645289\n\nThank you,\nPriya Patel",
+    email_body: "Hi there,\n\nI ordered a Pulse Smartwatch S2 (Order ORD-7802) almost two weeks ago and it still hasn't arrived. The tracking hasn't updated in several days.\n\nI was planning to use this for a trip this weekend. Can you please check on the status of my delivery?\n\nTracking number: TRK-773645289\n\nThank you,\nPriya Patel",
   },
   return_request: {
     id: "return_request",
@@ -1125,6 +1176,11 @@ app.post("/api/demo/trigger", async (req, res) => {
   ssePublish("email.inbound", { email: inboundEmail, ticket_id: ticket.id, demo: true });
 
   res.json({ ticket_id: ticket.id, scenario: scenarioId });
+
+  // Run the agent on the scripted sequence for this scenario (see MOCK_SEQUENCES).
+  runAgentLoop(ticket.id, scenario.customer_email, scenario.email_subject, scenario.email_body).catch(err => {
+    console.error(`[agent] Demo ticket #${ticket.id} error:`, err.message);
+  });
 });
 
 app.post("/api/demo/reset", (_req, res) => {
