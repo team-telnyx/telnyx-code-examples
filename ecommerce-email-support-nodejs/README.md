@@ -148,7 +148,7 @@ curl -X POST http://localhost:3000/api/demo/trigger \
 }
 ```
 
-The agent then works the ticket on the scenario's scripted sequence: no API key, no AI Inference call and no email sent. Read its tool calls with `curl http://localhost:3000/api/tickets/1`. Demo tickets stay out of the dashboard list, which shows Live Mode tickets.
+The agent then works the ticket on the scenario's scripted sequence: no API key, no AI Inference call and no email sent. The run takes about 10 seconds. Then read its tool calls with `curl http://localhost:3000/api/tickets/<ticket_id>`, using the `ticket_id` from the response. If a tool refuses an action, the scripted run stops, sends no reply and marks the ticket `escalated`. Demo tickets stay out of the dashboard list, which shows Live Mode tickets.
 
 ## Troubleshooting
 
