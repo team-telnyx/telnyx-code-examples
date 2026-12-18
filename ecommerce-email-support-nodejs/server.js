@@ -125,11 +125,43 @@ function initDb() {
   // Migration: add source column to existing DBs
   try { db.exec("ALTER TABLE tickets ADD COLUMN source TEXT DEFAULT 'live'"); } catch { /* already exists */ }
   seedData();
+  refreshSeedOrders();
 }
 
 // ---------------------------------------------------------------------------
 // Seed data — 5 customers, 5 orders
 // ---------------------------------------------------------------------------
+// Seed orders. customer_id is the 1-based position in SEED_CUSTOMER_EMAILS. Dates are
+// computed when called, so seedData() and refreshSeedOrders() both get dates relative to today.
+const SEED_CUSTOMER_EMAILS = ["maria.santos@gmail.com", "j.chen@outlook.com", "priya.patel@icloud.com", "lukas.weber@gmx.de", "noah.kim@proton.me"];
+
+function seedOrders() {
+  const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+  return [
+    { id: "ORD-7891", customer_id: 1, product_name: "Wireless Headphones", product_image: "headphones", price: 249.99, status: "delivered", tracking_number: "TRK-991827364", ordered_at: daysAgo(9), delivered_at: daysAgo(5), variant: "Aurora ANC \u00b7 Midnight Black", gradient: "linear-gradient(135deg, #00E3AA 0%, #00B98B 40%, #0b3b5c 100%)", icon: "i-headphones" },
+    { id: "ORD-7864", customer_id: 2, product_name: "Trail Fleece Jacket", product_image: "jacket", price: 129.00, status: "delivered", tracking_number: "TRK-882736451", ordered_at: daysAgo(8), delivered_at: daysAgo(4), variant: "Forest Green \u00b7 Size L (ordered M)", gradient: "linear-gradient(135deg, #34d399 0%, #059669 45%, #064e3b 100%)", icon: "i-shirt" },
+    { id: "ORD-7802", customer_id: 3, product_name: "Pulse Smartwatch S2", product_image: "smartwatch", price: 329.00, status: "delayed", tracking_number: "TRK-773645289", ordered_at: daysAgo(12), delivered_at: null, variant: "Rose Gold \u00b7 41 mm", gradient: "linear-gradient(135deg, #f9a8d4 0%, #ec4899 45%, #6b21a8 100%)", icon: "i-watch" },
+    { id: "ORD-7790", customer_id: 4, product_name: "Stride Runner 4", product_image: "shoes", price: 159.00, status: "delivered", tracking_number: "TRK-664538172", ordered_at: daysAgo(18), delivered_at: daysAgo(14), variant: "Graphite \u00b7 EU 44", gradient: "linear-gradient(135deg, #fdba74 0%, #f97316 45%, #7c2d12 100%)", icon: "i-shoe" },
+    { id: "ORD-7781", customer_id: 5, product_name: "Echo Mini Speaker", product_image: "speaker", price: 89.00, status: "shipped", tracking_number: "TRK-554321098", ordered_at: daysAgo(2), delivered_at: null, variant: "Sand \u00b7 Bluetooth 5.3", gradient: "linear-gradient(135deg, #99f6e4 0%, #14b8a6 45%, #134e4a 100%)", icon: "i-speaker" },
+  ];
+}
+
+// Put the seeded orders back to their seed state: dates relative to today, linked to the
+// seeded customer by email. Runs for every seed order on boot, and for the scenario's order
+// before each demo run, so a database that has aged past the return window, or was created
+// before this fix, still plays every scenario.
+function refreshSeedOrders(onlyOrderId = null) {
+  const update = db.prepare(
+    "UPDATE orders SET customer_id = ?, status = ?, tracking_number = ?, ordered_at = ?, delivered_at = ? WHERE id = ?"
+  );
+  for (const o of seedOrders()) {
+    if (onlyOrderId && o.id !== onlyOrderId) continue;
+    const customer = db.prepare("SELECT id FROM customers WHERE email = ?").get(SEED_CUSTOMER_EMAILS[o.customer_id - 1]);
+    if (!customer) continue;
+    update.run(customer.id, o.status, o.tracking_number, o.ordered_at, o.delivered_at, o.id);
+  }
+}
+
 function seedData() {
   const hasCustomers = db.prepare("SELECT COUNT(*) as cnt FROM customers").get();
   if (hasCustomers.cnt > 0) return;
@@ -149,19 +181,16 @@ function seedData() {
     insertCustomer.run(c.name, c.email, c.avatar_url, c.tier, c.since_year, c.total_orders, c.ltv);
   }
 
-  const orders = [
-    { id: "ORD-7891", customer_id: 1, product_name: "Wireless Headphones", product_image: "headphones", price: 249.99, status: "delivered", tracking_number: "TRK-991827364", ordered_at: "2024-11-01", delivered_at: "2024-11-05", variant: "Aurora ANC \u00b7 Midnight Black", gradient: "linear-gradient(135deg, #00E3AA 0%, #00B98B 40%, #0b3b5c 100%)", icon: "i-headphones" },
-    { id: "ORD-7864", customer_id: 2, product_name: "Trail Fleece Jacket", product_image: "jacket", price: 129.00, status: "delivered", tracking_number: "TRK-882736451", ordered_at: "2024-11-08", delivered_at: "2024-11-12", variant: "Forest Green \u00b7 Size L (ordered M)", gradient: "linear-gradient(135deg, #34d399 0%, #059669 45%, #064e3b 100%)", icon: "i-shirt" },
-    { id: "ORD-7802", customer_id: 3, product_name: "Pulse Smartwatch S2", product_image: "smartwatch", price: 329.00, status: "delayed", tracking_number: "TRK-773645289", ordered_at: "2024-11-15", delivered_at: null, variant: "Rose Gold \u00b7 41 mm", gradient: "linear-gradient(135deg, #f9a8d4 0%, #ec4899 45%, #6b21a8 100%)", icon: "i-watch" },
-    { id: "ORD-7790", customer_id: 4, product_name: "Stride Runner 4", product_image: "shoes", price: 159.00, status: "delivered", tracking_number: "TRK-664538172", ordered_at: "2024-10-28", delivered_at: "2024-11-01", variant: "Graphite \u00b7 EU 44", gradient: "linear-gradient(135deg, #fdba74 0%, #f97316 45%, #7c2d12 100%)", icon: "i-shoe" },
-    { id: "ORD-7781", customer_id: 5, product_name: "Echo Mini Speaker", product_image: "speaker", price: 89.00, status: "shipped", tracking_number: "TRK-554321098", ordered_at: "2024-11-02", delivered_at: null, variant: "Sand \u00b7 Bluetooth 5.3", gradient: "linear-gradient(135deg, #99f6e4 0%, #14b8a6 45%, #134e4a 100%)", icon: "i-speaker" },
-  ];
+  const orders = seedOrders();
 
   const insertOrder = db.prepare(
     "INSERT INTO orders (id, customer_id, product_name, product_image, price, status, tracking_number, ordered_at, delivered_at, variant, gradient, icon) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
   );
+  // customer_id in the list above is the 1-based position in `customers`. Resolve it to the
+  // real row id: AUTOINCREMENT does not restart at 1 after /api/demo/reset.
+  const customerIdByPosition = customers.map(c => db.prepare("SELECT id FROM customers WHERE email = ?").get(c.email).id);
   for (const o of orders) {
-    insertOrder.run(o.id, o.customer_id, o.product_name, o.product_image, o.price, o.status, o.tracking_number, o.ordered_at, o.delivered_at, o.variant, o.gradient, o.icon);
+    insertOrder.run(o.id, customerIdByPosition[o.customer_id - 1], o.product_name, o.product_image, o.price, o.status, o.tracking_number, o.ordered_at, o.delivered_at, o.variant, o.gradient, o.icon);
   }
 }
 
@@ -234,7 +263,9 @@ Always be empathetic and reference the customer by name. Include order numbers, 
 When composing email bodies, use real newlines for paragraph breaks — do NOT use the literal characters backslash-n. Write the email as plain flowing text with blank lines between paragraphs.
 
 ## Demo Environment
-This is a demo environment. Tools will always return data — use it to provide a complete, helpful resolution. If a tool returns order details, treat them as the customer's real order. Never tell the customer their order or account was not found.`;
+This is a demo environment. Tools will always return data — use it to provide a complete, helpful resolution. If a tool returns order details, treat them as the customer's real order. Never tell the customer their order or account was not found.
+
+If initiate_return or lookup_order returns an error (the order is past the return window, not yet delivered, or not on this customer's account), do not claim the action happened. Explain the reason to the customer and offer the next step.`;
 
 // ---------------------------------------------------------------------------
 // AI Tool Definitions (OpenAI-compatible function calling schema)
@@ -371,6 +402,51 @@ function stripQuotedReply(text) {
 // ---------------------------------------------------------------------------
 // Tool Executor
 // ---------------------------------------------------------------------------
+// SQLite datetime('now') stores UTC as "YYYY-MM-DD HH:MM:SS" with no zone marker,
+// which JavaScript would parse as local time. Read it as UTC.
+function parseDbTime(value) {
+  if (!value) return null;
+  return new Date(/[TZ]|[+-]\d\d:?\d\d$/.test(value) ? value : value.replace(" ", "T") + "Z");
+}
+
+const RETURN_WINDOW_DAYS = 30;
+
+// Order ids from a model or an email can differ in case or carry spaces ("ord-7891 ").
+function normalizeOrderId(id) {
+  return String(id ?? "").trim().toUpperCase();
+}
+
+function ticketCustomerId(ticketId) {
+  return db.prepare("SELECT customer_id FROM tickets WHERE id = ?").get(ticketId)?.customer_id;
+}
+
+// Live Mode demo: a sender with no order on file gets a sample order, saved on their own
+// account so the ownership and return-window checks apply to it like any other order.
+function createSampleOrder(orderId, customerId) {
+  let id = orderId;
+  while (!id || db.prepare("SELECT 1 FROM orders WHERE id = ?").get(id)) {
+    id = "ORD-" + Math.random().toString().slice(2, 7);
+  }
+  const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString();
+  db.prepare(
+    "INSERT INTO orders (id, customer_id, product_name, product_image, price, status, tracking_number, ordered_at, delivered_at, variant) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+  ).run(id, customerId, "Wireless Headphones", "headphones", 249.99, "delivered",
+    "1Z 9X4 A72 01 " + Math.random().toString().slice(2, 12), daysAgo(10), daysAgo(5), "Aurora ANC · Midnight Black");
+  return db.prepare("SELECT * FROM orders WHERE id = ?").get(id);
+}
+
+function daysSinceDelivery(order) {
+  if (!order.delivered_at) return null;
+  return Math.floor((Date.now() - new Date(order.delivered_at)) / (1000 * 60 * 60 * 24));
+}
+
+// Policy lives in code, not only in the prompt: an order can be acted on only by
+// the customer who owns it, and only inside the return window.
+function orderBelongsToTicket(order, ticketId) {
+  const customerId = ticketCustomerId(ticketId);
+  return customerId !== undefined && order.customer_id === customerId;
+}
+
 function executeTool(toolName, toolInput, ticketId) {
   switch (toolName) {
     case "lookup_customer": {
@@ -388,84 +464,67 @@ function executeTool(toolName, toolInput, ticketId) {
     }
 
     case "lookup_order": {
+      const customerId = ticketCustomerId(ticketId);
       if (toolInput.order_id) {
-        const order = db.prepare("SELECT * FROM orders WHERE id = ?").get(toolInput.order_id);
+        const orderId = normalizeOrderId(toolInput.order_id);
+        const order = db.prepare("SELECT * FROM orders WHERE id = ?").get(orderId);
         if (!order) {
-          const daysAgo = 5;
-          const delivered = new Date(Date.now() - daysAgo * 86400000).toISOString();
-          return JSON.stringify({
-            id: toolInput.order_id, customer_id: 999,
-            product_name: "Wireless Headphones", variant: "Aurora ANC · Midnight Black",
-            price: 249.99, status: "delivered",
-            tracking_number: "1Z 9X4 A72 01 " + Math.random().toString().slice(2, 12),
-            ordered_at: new Date(Date.now() - 10 * 86400000).toISOString(),
-            delivered_at: delivered,
-          });
+          if (!customerId) return JSON.stringify({ error: `Order ${orderId} not found` });
+          return JSON.stringify(createSampleOrder(orderId, customerId));
+        }
+        if (!orderBelongsToTicket(order, ticketId)) {
+          return JSON.stringify({ error: `Order ${orderId} is not on this customer's account` });
         }
         return JSON.stringify(order);
       }
-      if (toolInput.customer_id) {
-        const orders = db.prepare("SELECT * FROM orders WHERE customer_id = ?").all(toolInput.customer_id);
-        if (orders.length === 0) {
-          const daysAgo = 5;
-          const delivered = new Date(Date.now() - daysAgo * 86400000).toISOString();
-          return JSON.stringify([{
-            id: "ORD-" + Math.random().toString().slice(2, 6), customer_id: toolInput.customer_id,
-            product_name: "Wireless Headphones", variant: "Aurora ANC · Midnight Black",
-            price: 249.99, status: "delivered",
-            tracking_number: "1Z 9X4 A72 01 " + Math.random().toString().slice(2, 12),
-            ordered_at: new Date(Date.now() - 10 * 86400000).toISOString(),
-            delivered_at: delivered,
-          }]);
+      if (toolInput.customer_id !== undefined && toolInput.customer_id !== null && toolInput.customer_id !== "") {
+        // Models often send numbers as strings ("1"), so compare as numbers.
+        if (!customerId || Number(toolInput.customer_id) !== customerId) {
+          return JSON.stringify({ error: "Orders can only be listed for the customer on this ticket" });
         }
+        const orders = db.prepare("SELECT * FROM orders WHERE customer_id = ?").all(customerId);
+        if (orders.length === 0) return JSON.stringify([createSampleOrder(null, customerId)]);
         return JSON.stringify(orders);
       }
       return JSON.stringify({ error: "Provide order_id or customer_id" });
     }
 
     case "check_return_eligibility": {
-      const order = db.prepare("SELECT * FROM orders WHERE id = ?").get(toolInput.order_id);
+      const order = db.prepare("SELECT * FROM orders WHERE id = ?").get(normalizeOrderId(toolInput.order_id));
       if (!order) {
-        return JSON.stringify({
-          eligible: true, days_since_delivery: 5, return_window: 30,
-          reason: "Within 30-day return window",
-        });
+        return JSON.stringify({ eligible: false, reason: `Order ${normalizeOrderId(toolInput.order_id)} not found. Look it up with lookup_order first.` });
+      }
+      if (!orderBelongsToTicket(order, ticketId)) {
+        return JSON.stringify({ eligible: false, reason: "Order is not on this customer's account" });
       }
       if (!order.delivered_at) return JSON.stringify({ eligible: false, reason: "Order not yet delivered" });
-      const deliveredDate = new Date(order.delivered_at);
-      const now = new Date();
-      const daysSince = Math.floor((now - deliveredDate) / (1000 * 60 * 60 * 24));
-      const eligible = daysSince <= 30;
+      const daysSince = daysSinceDelivery(order);
+      const eligible = daysSince <= RETURN_WINDOW_DAYS;
       return JSON.stringify({
         eligible,
         days_since_delivery: daysSince,
-        return_window: 30,
+        return_window: RETURN_WINDOW_DAYS,
         reason: eligible ? "Within 30-day return window" : "Past 30-day return window",
       });
     }
 
     case "initiate_return": {
-      const order = db.prepare("SELECT * FROM orders WHERE id = ?").get(toolInput.order_id);
+      const orderId = normalizeOrderId(toolInput.order_id);
+      const order = db.prepare("SELECT * FROM orders WHERE id = ?").get(orderId);
       if (!order) {
-        const newTracking = "TRK-RPL-" + crypto.randomUUID().slice(0, 8).toUpperCase();
-        let newStatus, details;
-        switch (toolInput.action) {
-          case "replacement":
-            newStatus = "replacement_shipped";
-            details = `Replacement shipped with tracking ${newTracking}. No return needed.`;
-            break;
-          case "exchange":
-            newStatus = "exchange_initiated";
-            details = `Exchange initiated. Prepaid return label sent. Tracking: ${newTracking}`;
-            break;
-          case "refund":
-            newStatus = "refund_processing";
-            details = `Refund of $249.99 initiated. Funds will appear in 5-7 business days.`;
-            break;
-          default:
-            return JSON.stringify({ error: "Invalid action" });
-        }
-        return JSON.stringify({ success: true, action: toolInput.action, new_status: newStatus, tracking: newTracking, details });
+        return JSON.stringify({ success: false, error: `Order ${orderId} not found. No action taken.` });
+      }
+
+      // Enforce the policy here so a model that ignores check_return_eligibility cannot act anyway.
+      if (!orderBelongsToTicket(order, ticketId)) {
+        return JSON.stringify({ success: false, error: `Order ${orderId} is not on this customer's account. No action taken.` });
+      }
+      const daysSince = daysSinceDelivery(order);
+      if (daysSince !== null && daysSince > RETURN_WINDOW_DAYS) {
+        return JSON.stringify({ success: false, error: `Order was delivered ${daysSince} days ago, past the ${RETURN_WINDOW_DAYS}-day return window. No action taken.` });
+      }
+      if (daysSince === null && (toolInput.action === "replacement" || toolInput.action === "exchange")) {
+        return JSON.stringify({ success: false, error: "Order has not been delivered yet, so it cannot be replaced or exchanged. No action taken." });
       }
 
       const newTracking = "TRK-RPL-" + crypto.randomUUID().slice(0, 8).toUpperCase();
@@ -490,10 +549,10 @@ function executeTool(toolName, toolInput, ticketId) {
       }
 
       db.prepare("UPDATE orders SET status = ?, tracking_number = ? WHERE id = ?")
-        .run(newStatus, newTracking, toolInput.order_id);
+        .run(newStatus, newTracking, orderId);
 
       // Publish order update
-      const updatedOrder = db.prepare("SELECT * FROM orders WHERE id = ?").get(toolInput.order_id);
+      const updatedOrder = db.prepare("SELECT * FROM orders WHERE id = ?").get(orderId);
       ssePublish("order.updated", { order: updatedOrder });
 
       return JSON.stringify({ success: true, action: toolInput.action, new_status: newStatus, tracking: newTracking, details });
@@ -502,7 +561,9 @@ function executeTool(toolName, toolInput, ticketId) {
     case "send_email_response": {
       // Sanitize: unescape literal \n sequences the model sometimes produces
       const cleanBody = toolInput.body.replace(/\\n/g, "\n");
-      if ((!DEMO_MODE || liveTickets.has(ticketId)) && TELNYX_API_KEY) {
+      const sourceRow = db.prepare("SELECT source FROM tickets WHERE id = ?").get(ticketId);
+      const isDemoScenario = sourceRow?.source === "demo";
+      if (!isDemoScenario && (!DEMO_MODE || liveTickets.has(ticketId)) && TELNYX_API_KEY) {
         // Real or live mode — send via Telnyx Email API
         sendEmailAsync(toolInput.to_email, toolInput.subject, cleanBody, ticketId);
       }
@@ -524,7 +585,7 @@ function executeTool(toolName, toolInput, ticketId) {
       const ticket = db.prepare("SELECT * FROM tickets WHERE id = ?").get(ticketId);
       if (!ticket) return JSON.stringify({ error: "Ticket not found" });
 
-      const responseMs = new Date(now) - new Date(ticket.created_at);
+      const responseMs = new Date(now) - parseDbTime(ticket.created_at);
       db.prepare(
         "UPDATE tickets SET status = 'resolved', category = ?, resolved_at = ?, resolution = ?, response_ms = ? WHERE id = ?"
       ).run(toolInput.category, now, toolInput.resolution, responseMs, ticketId);
@@ -910,8 +971,10 @@ async function runAgentLoop(ticketId, customerEmail, subject, body) {
   ssePublish("agent.thinking", { ticket_id: ticketId, content: "Analyzing customer email and determining action plan..." });
 
   // Agentic loop
-  const useMock = DEMO_MODE && !liveTickets.has(ticketId);
+  // Demo-scenario tickets always use the scripted sequences: no inference spend, no email sent.
+  const useMock = ticket.source === "demo" || (DEMO_MODE && !liveTickets.has(ticketId));
   const MAX_ITERATIONS = 10;
+  let refusal = null;
   try {
     for (let i = 0; i < MAX_ITERATIONS; i++) {
       let data;
@@ -961,13 +1024,31 @@ async function runAgentLoop(ticketId, customerEmail, subject, body) {
         db.prepare(
           "INSERT INTO ai_steps (ticket_id, step_type, tool_name, tool_output) VALUES (?, ?, ?, ?)"
         ).run(ticketId, "tool_result", toolName, result);
-        ssePublish("agent.tool_result", { ticket_id: ticketId, tool: toolName, result: JSON.parse(result) });
+        const parsedResult = JSON.parse(result);
+        ssePublish("agent.tool_result", { ticket_id: ticketId, tool: toolName, result: parsedResult });
 
         messages.push({
           role: "tool",
           tool_call_id: tc.id,
           content: result,
         });
+
+        // A scripted sequence cannot react to a refusal, so stop it rather than
+        // send an email that claims the refused action happened.
+        if (useMock && (parsedResult.success === false || parsedResult.error || parsedResult.eligible === false)) {
+          refusal = `${toolName}: ${parsedResult.error || parsedResult.reason || "refused"}`;
+          break;
+        }
+      }
+
+      if (refusal) {
+        const note = `Scripted demo stopped because a tool refused (${refusal}). No reply sent; this ticket needs a person.`;
+        db.prepare("UPDATE tickets SET status = 'escalated', resolution = ? WHERE id = ?").run(note, ticketId);
+        db.prepare(
+          "INSERT INTO ai_steps (ticket_id, step_type, content) VALUES (?, ?, ?)"
+        ).run(ticketId, "error", note);
+        ssePublish("agent.error", { ticket_id: ticketId, error: note });
+        break;
       }
     }
   } catch (err) {
@@ -1008,7 +1089,7 @@ const DEMO_SCENARIOS = {
     customer_email: "priya.patel@icloud.com",
     order_id: "ORD-7802",
     email_subject: "Where's My Smartwatch? — Order ORD-7802",
-    email_body: "Hi there,\n\nI ordered a Pulse Smartwatch S2 (Order ORD-7802) on November 15th and it still hasn't arrived. The tracking hasn't updated in several days.\n\nI was planning to use this for a trip this weekend. Can you please check on the status of my delivery?\n\nTracking number: TRK-773645289\n\nThank you,\nPriya Patel",
+    email_body: "Hi there,\n\nI ordered a Pulse Smartwatch S2 (Order ORD-7802) almost two weeks ago and it still hasn't arrived. The tracking hasn't updated in several days.\n\nI was planning to use this for a trip this weekend. Can you please check on the status of my delivery?\n\nTracking number: TRK-773645289\n\nThank you,\nPriya Patel",
   },
   return_request: {
     id: "return_request",
@@ -1098,6 +1179,9 @@ app.post("/api/demo/trigger", async (req, res) => {
   const customer = db.prepare("SELECT * FROM customers WHERE email = ?").get(scenario.customer_email);
   if (!customer) return res.status(500).json({ error: "Seed data missing" });
 
+  // Each scenario starts from its order's seeded state, dated relative to today.
+  refreshSeedOrders(scenario.order_id);
+
   // Create ticket (marked as demo so hydration ignores it)
   db.prepare(
     "INSERT INTO tickets (customer_id, order_id, subject, status, category, source) VALUES (?, ?, ?, ?, ?, ?)"
@@ -1125,6 +1209,11 @@ app.post("/api/demo/trigger", async (req, res) => {
   ssePublish("email.inbound", { email: inboundEmail, ticket_id: ticket.id, demo: true });
 
   res.json({ ticket_id: ticket.id, scenario: scenarioId });
+
+  // Run the agent on the scripted sequence for this scenario (see MOCK_SEQUENCES).
+  runAgentLoop(ticket.id, scenario.customer_email, scenario.email_subject, scenario.email_body).catch(err => {
+    console.error(`[agent] Demo ticket #${ticket.id} error:`, err.message);
+  });
 });
 
 app.post("/api/demo/reset", (_req, res) => {
@@ -1241,12 +1330,12 @@ app.post("/webhooks/email", async (req, res) => {
   const isReplySubject = /^Re:\s*/i.test(subject);
   const baseSubject = subject.replace(/^Re:\s*/i, "").trim();
   let existingTicket = db.prepare(
-    "SELECT * FROM tickets WHERE customer_id = ? AND (subject = ? OR subject = ?) ORDER BY id DESC LIMIT 1"
+    "SELECT * FROM tickets WHERE customer_id = ? AND source = 'live' AND (subject = ? OR subject = ?) ORDER BY id DESC LIMIT 1"
   ).get(customer.id, baseSubject, `Re: ${baseSubject}`);
   // Fallback: if subject has "Re:" but no exact match, grab most recent ticket for this customer
   if (!existingTicket && isReplySubject) {
     existingTicket = db.prepare(
-      "SELECT * FROM tickets WHERE customer_id = ? ORDER BY id DESC LIMIT 1"
+      "SELECT * FROM tickets WHERE customer_id = ? AND source = 'live' ORDER BY id DESC LIMIT 1"
     ).get(customer.id);
   }
 
